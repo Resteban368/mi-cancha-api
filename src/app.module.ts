@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { join, sep } from 'node:path';
 import { AccountModule } from './account/account.module.js';
 import { AdminModule } from './admin/admin.module.js';
@@ -46,6 +48,10 @@ const STATIC_OPTIONS = {
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    // Límite global por IP (en memoria: la API corre como proceso único en el
+    // VPS, sin varias instancias que necesiten compartir el contador). Los
+    // endpoints sensibles (login, registro) bajan este límite con @Throttle().
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 60 }]),
     // Panel de super admin (public/admin → /admin), web de reservas para
     // jugadores (public/reservar → /reservar) y landing (raíz de public/ → /),
     // compilados con Vite.
@@ -92,5 +98,6 @@ const STATIC_OPTIONS = {
     SecurityModule,
   ],
   controllers: [HealthController],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

@@ -44,7 +44,7 @@ export class NotificationImagesService {
   async upload(
     file: UploadedImage | undefined,
   ): Promise<UploadedNotificationImage> {
-    const upload = validateImage(file);
+    const upload = await validateImage(file);
     const id = randomUUID();
     const storagePath = `${this.root}/${FOLDER}/${id}.${upload.extension}`;
     await this.storage.put(storagePath, upload.buffer, upload.contentType);

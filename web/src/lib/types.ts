@@ -33,7 +33,14 @@ export interface PublicBusiness {
   unavailableReason: 'DISABLED' | 'PLAN_INACTIVE' | 'NO_COURTS' | null;
 }
 
-export type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+export type DayOfWeek =
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY'
+  | 'SUNDAY';
 
 /** Cancha reservable con sus fotos, medidas, horario y tarifas. */
 export interface PublicCourt {
@@ -48,9 +55,23 @@ export interface PublicCourt {
   lengthMeters: number | null;
   widthMeters: number | null;
   playersPerSide: number | null;
-  schedules: { dayOfWeek: DayOfWeek; isOpen: boolean; openTime: string | null; closeTime: string | null }[];
-  rates: { name: string; pricePerHour: number; days: DayOfWeek[]; startTime: string; endTime: string }[];
-  photos: { slot: 'MAIN' | 'SURFACE' | 'LIGHTING' | 'EXTRA_1' | 'EXTRA_2'; url: string }[];
+  schedules: {
+    dayOfWeek: DayOfWeek;
+    isOpen: boolean;
+    openTime: string | null;
+    closeTime: string | null;
+  }[];
+  rates: {
+    name: string;
+    pricePerHour: number;
+    days: DayOfWeek[];
+    startTime: string;
+    endTime: string;
+  }[];
+  photos: {
+    slot: 'MAIN' | 'SURFACE' | 'LIGHTING' | 'EXTRA_1' | 'EXTRA_2';
+    url: string;
+  }[];
 }
 
 export interface Slot {
@@ -95,7 +116,11 @@ export interface DirectoryBusiness {
   currency: string;
   /** Solo si se pidió "cerca de mí". */
   /** Ciudad y departamento; null en sedes que aún no la completan. */
-  city: { id: string; name: string; department: { id: string; name: string } } | null;
+  city: {
+    id: string;
+    name: string;
+    department: { id: string; name: string };
+  } | null;
   distanceKm: number | null;
 }
 
@@ -163,6 +188,7 @@ export interface Player {
 
 export interface PlayerSession {
   accessToken: string;
+  refreshToken: string;
   player: Player;
 }
 
@@ -204,7 +230,8 @@ export interface PlayerReservationPage {
   pageSize: number;
 }
 
-export type ReservationFilter = 'ALL' | 'UPCOMING' | 'PLAYED' | 'CANCELLED' | 'NO_SHOW';
+export type ReservationFilter =
+  'ALL' | 'UPCOMING' | 'PLAYED' | 'CANCELLED' | 'NO_SHOW';
 
 /** Mi resumen: cuánto he jugado. Una reserva de varias canchas cuenta como un partido. */
 export interface PlayerStats {
@@ -221,7 +248,13 @@ export interface PlayerStats {
   bySport: { sport: Sport; played: number }[];
   /** Últimos 6 meses (YYYY-MM), del más antiguo al actual. */
   byMonth: { month: string; played: number }[];
-  next: { start: string; end: string; businessName: string; businessSlug: string; courtName: string } | null;
+  next: {
+    start: string;
+    end: string;
+    businessName: string;
+    businessSlug: string;
+    courtName: string;
+  } | null;
 }
 
 /** Cupón que ofrece una sede. */

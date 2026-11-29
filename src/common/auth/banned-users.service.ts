@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
+import type { UserRole } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 export const ACCOUNT_BANNED_CODE = 'ACCOUNT_BANNED';
@@ -24,29 +25,58 @@ export function assertNotBanned(user: { bannedAt: Date | null }): void {
 const CACHE_TTL_MS = 15_000;
 const CACHE_MAX_ENTRIES = 5_000;
 
+interface CachedAccount {
+  exists: boolean;
+  role: UserRole | null;
+  bannedAt: Date | null;
+  until: number;
+}
+
 /**
- * Dice si una cuenta está bloqueada, para cortar también las sesiones ya iniciadas.
- * Se consulta en cada petición autenticada, así que recuerda la respuesta unos
- * segundos en vez de ir a la base cada vez.
+ * Estado real de la cuenta en la BD (existencia, rol y bloqueo). Se consulta en
+ * cada petición autenticada —para cortar sesiones de cuentas bloqueadas y para
+ * que el JwtAuthGuard rechace tokens forjados con un `sub` inventado o un
+ * `role` que ya no coincide con el de la cuenta—, así que recuerda la
+ * respuesta unos segundos en vez de ir a la base cada vez.
  */
 @Injectable()
 export class BannedUsersService {
-  private readonly cache = new Map<string, { banned: boolean; until: number }>();
+  private readonly cache = new Map<string, CachedAccount>();
 
   constructor(private readonly prisma: PrismaService) {}
 
   async isBanned(userId: string, now = Date.now()): Promise<boolean> {
+    const account = await this.getAccount(userId, now);
+    return account != null && account.bannedAt != null;
+  }
+
+  /**
+   * Rol y bloqueo actuales de la cuenta, o `null` si el `sub` del token no
+   * existe en la BD (p. ej. un UUID inventado para forjar un token).
+   */
+  async getAccount(
+    userId: string,
+    now = Date.now(),
+  ): Promise<{ role: UserRole; bannedAt: Date | null } | null> {
     const cached = this.cache.get(userId);
-    if (cached && cached.until > now) return cached.banned;
+    if (cached && cached.until > now) {
+      return cached.exists
+        ? { role: cached.role as UserRole, bannedAt: cached.bannedAt }
+        : null;
+    }
 
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { bannedAt: true },
+      select: { role: true, bannedAt: true },
     });
-    const banned = Boolean(user?.bannedAt);
     if (this.cache.size >= CACHE_MAX_ENTRIES) this.cache.clear();
-    this.cache.set(userId, { banned, until: now + CACHE_TTL_MS });
-    return banned;
+    this.cache.set(userId, {
+      exists: Boolean(user),
+      role: user?.role ?? null,
+      bannedAt: user?.bannedAt ?? null,
+      until: now + CACHE_TTL_MS,
+    });
+    return user ? { role: user.role, bannedAt: user.bannedAt } : null;
   }
 
   /** Olvida lo que sabe de la cuenta: se llama al bloquearla o desbloquearla. */

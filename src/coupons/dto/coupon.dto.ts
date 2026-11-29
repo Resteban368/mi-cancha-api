@@ -14,8 +14,13 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { NoMarkup } from '../../common/dto/business-name.js';
 import { PageQueryDto } from '../../common/dto/page.dto.js';
-import { CouponCardStatus, CouponRewardType, Sport } from '../../generated/prisma/enums.js';
+import {
+  CouponCardStatus,
+  CouponRewardType,
+  Sport,
+} from '../../generated/prisma/enums.js';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -24,6 +29,7 @@ export class CreateCouponDto {
   @IsString()
   @MinLength(2)
   @MaxLength(80)
+  @NoMarkup()
   name: string;
 
   /** Reservas jugadas y pagadas para ganar el bono. @example 10 */
@@ -47,6 +53,7 @@ export class CreateCouponDto {
   @IsString()
   @MinLength(2)
   @MaxLength(200)
+  @NoMarkup()
   rewardDescription: string;
 
   /** Último día válido (AAAA-MM-DD); null o sin valor, no vence. @example 2026-12-31 */

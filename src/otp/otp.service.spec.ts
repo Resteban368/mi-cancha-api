@@ -195,20 +195,17 @@ describe('OtpService', () => {
 });
 
 describe('otpSecret', () => {
-  it('sin OTP_SECRET deriva uno distinto del de las sesiones', async () => {
+  it('usa OTP_SECRET, independiente de las claves RS256 de las sesiones', async () => {
     const { otpSecret } = await import('./otp.module.js');
     const { ConfigService } = await import('@nestjs/config');
-    const jwtSecret = 'j'.repeat(32);
-    const derived = otpSecret(new ConfigService({ JWT_SECRET: jwtSecret }));
-    expect(derived).not.toBe(jwtSecret);
-    expect(derived).toHaveLength(64);
-    expect(
-      otpSecret(
-        new ConfigService({
-          JWT_SECRET: jwtSecret,
-          OTP_SECRET: 'o'.repeat(32),
-        }),
-      ),
-    ).toBe('o'.repeat(32));
+    expect(otpSecret(new ConfigService({ OTP_SECRET: 'o'.repeat(32) }))).toBe(
+      'o'.repeat(32),
+    );
+  });
+
+  it('sin OTP_SECRET falla: ya no hay JWT_SECRET del que derivarlo', async () => {
+    const { otpSecret } = await import('./otp.module.js');
+    const { ConfigService } = await import('@nestjs/config');
+    expect(() => otpSecret(new ConfigService({}))).toThrow();
   });
 });

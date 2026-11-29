@@ -26,6 +26,7 @@ import {
   Sport,
 } from '../../generated/prisma/enums.js';
 import { CATALOG_CODE_PATTERN } from '../../catalogs/dto/catalog.dto.js';
+import { NoMarkup } from '../../common/dto/business-name.js';
 import { TIME_PATTERN } from '../court-time.js';
 
 export const SLOT_DURATIONS = [30, 60, 90, 120];
@@ -61,6 +62,7 @@ export class CourtRateDto {
   @IsString()
   @MinLength(1)
   @MaxLength(40)
+  @NoMarkup()
   name: string;
 
   /** Precio por hora en la moneda de la cancha. @example 90000 */
@@ -91,6 +93,7 @@ export class CreateCourtDto {
   @IsString()
   @MinLength(1)
   @MaxLength(60)
+  @NoMarkup()
   name: string;
 
   @ApiProperty({ enum: Sport })

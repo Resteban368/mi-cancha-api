@@ -8,6 +8,12 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { PlayerAuthService } from './player-auth.service.js';
 
 const jwt = { signAsync: vi.fn().mockResolvedValue('token') };
+const refreshTokens = {
+  issue: vi.fn().mockResolvedValue('refresh-token'),
+  consume: vi.fn(),
+  revoke: vi.fn(),
+  revokeAllForUser: vi.fn(),
+};
 
 function player(overrides: Record<string, unknown> = {}) {
   return {
@@ -42,6 +48,7 @@ describe('PlayerAuthService (cuenta creada por un negocio)', () => {
       prisma as unknown as PrismaService,
       jwt as never,
       {} as never,
+      refreshTokens as never,
     );
     prisma.user.update.mockImplementation(({ data }) => ({
       ...player({ passwordHash: hash }),

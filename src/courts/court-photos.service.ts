@@ -35,7 +35,7 @@ export class CourtPhotosService {
     slot: CourtPhotoSlot,
     file: UploadedImage | undefined,
   ): Promise<CourtDto> {
-    const upload = validateImage(file);
+    const upload = await validateImage(file);
     const businessId = await this.businesses.requireBusinessId(ownerId);
     const court = await this.courts.findOwnedCourt(businessId, courtId);
 

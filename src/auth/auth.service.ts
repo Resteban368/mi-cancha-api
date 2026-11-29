@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import type { AuthPayload } from '../common/auth/auth-payload.js';
 import { assertNotBanned } from '../common/auth/banned-users.service.js';
+import { RefreshTokenService } from '../common/auth/refresh-token.service.js';
 import type { Prisma, User } from '../generated/prisma/client.js';
 import { UserRole } from '../generated/prisma/enums.js';
 import { requireCity } from '../catalogs/dto/location.dto.js';
@@ -21,9 +22,13 @@ import {
   ChangePasswordDto,
   GoogleSignInDto,
   LoginDto,
+  MfaLoginDto,
+  MfaRequiredDto,
+  RefreshTokenDto,
   RegisterBusinessAdminDto,
   SignupBusinessDto,
 } from './dto/auth.dto.js';
+import { MfaService } from './mfa.service.js';
 import {
   SocialIdentity,
   SocialTokenVerifier,
@@ -41,6 +46,8 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly socialVerifier: SocialTokenVerifier,
+    private readonly refreshTokens: RefreshTokenService,
+    private readonly mfa: MfaService,
   ) {}
 
   async registerBusinessAdmin(
@@ -100,7 +107,9 @@ export class AuthService {
     return this.issueSession(user);
   }
 
-  async loginBusiness(dto: LoginDto): Promise<AuthResponseDto> {
+  async loginBusiness(
+    dto: LoginDto,
+  ): Promise<AuthResponseDto | MfaRequiredDto> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
@@ -109,6 +118,23 @@ export class AuthService {
       : false;
     if (!user || !passwordMatches || !BUSINESS_ROLES.includes(user.role)) {
       throw new UnauthorizedException('Credenciales inválidas');
+    }
+    if (user.mfaEnabled) {
+      assertNotBanned(user);
+      return {
+        mfaRequired: true,
+        mfaToken: await this.mfa.issuePendingToken(user.id),
+      };
+    }
+    return this.issueSession(user);
+  }
+
+  /** Segundo paso del login cuando la cuenta tiene MFA: el código TOTP o de recuperación. */
+  async loginMfa(dto: MfaLoginDto): Promise<AuthResponseDto> {
+    const userId = await this.mfa.consumePendingToken(dto.mfaToken);
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !(await this.mfa.verifyCode(user, dto.code))) {
+      throw new UnauthorizedException('Código incorrecto o vencido');
     }
     return this.issueSession(user);
   }
@@ -133,6 +159,25 @@ export class AuthService {
       where: { id: user.id },
       data: { passwordHash: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) },
     });
+    // Cambiar la contraseña cierra las demás sesiones: ya no pueden renovar su token.
+    await this.refreshTokens.revokeAllForUser(user.id);
+  }
+
+  /** Renueva la sesión: el refresh token se consume (de un solo uso) y se emite uno nuevo. */
+  async refresh(dto: RefreshTokenDto): Promise<AuthResponseDto> {
+    const userId = await this.refreshTokens.consume(dto.refreshToken);
+    const user = userId
+      ? await this.prisma.user.findUnique({ where: { id: userId } })
+      : null;
+    if (!user) {
+      throw new UnauthorizedException('Refresh token inválido o vencido');
+    }
+    return this.issueSession(user);
+  }
+
+  /** Cierra la sesión: revoca el refresh token para que ya no sirva (el access token sigue hasta vencer). */
+  async logout(dto: RefreshTokenDto): Promise<void> {
+    await this.refreshTokens.revoke(dto.refreshToken);
   }
 
   async signInWithGoogle(dto: GoogleSignInDto): Promise<AuthResponseDto> {
@@ -209,13 +254,19 @@ export class AuthService {
   private async issueSession(user: User): Promise<AuthResponseDto> {
     assertNotBanned(user);
     const payload: AuthPayload = { sub: user.id, role: user.role };
-    return {
-      accessToken: await this.jwt.signAsync(payload),
-      user: toAuthUser(user),
-    };
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwt.signAsync(payload),
+      this.refreshTokens.issue(user.id),
+    ]);
+    return { accessToken, refreshToken, user: toAuthUser(user) };
   }
 }
 
 function toAuthUser(user: User): AuthUserDto {
-  return { id: user.id, displayName: user.displayName, role: user.role };
+  return {
+    id: user.id,
+    displayName: user.displayName,
+    role: user.role,
+    mfaEnabled: user.mfaEnabled,
+  };
 }

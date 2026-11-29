@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { createHmac } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SmsModule } from '../sms/sms.module.js';
 import { DevSmsService, SmsService } from '../sms/sms.service.js';
@@ -9,16 +8,12 @@ import { OtpController } from './otp.controller.js';
 import { OtpService } from './otp.service.js';
 
 /**
- * OTP_SECRET, o uno derivado de JWT_SECRET: nunca el mismo de las sesiones,
- * para que la prueba de verificación no sirva como token de sesión.
+ * Secreto propio de los OTP y de las IP en auditoría: nunca el de las
+ * sesiones (que ahora firma con un par de claves RS256, no con un secreto
+ * simétrico), para que la prueba de verificación no sirva como token de sesión.
  */
 export function otpSecret(config: ConfigService): string {
-  return (
-    config.get<string>('OTP_SECRET') ??
-    createHmac('sha256', config.getOrThrow<string>('JWT_SECRET'))
-      .update('mi-cancha:otp')
-      .digest('hex')
-  );
+  return config.getOrThrow<string>('OTP_SECRET');
 }
 
 /** Código fijo en desarrollo sin Twilio (nunca en producción). */

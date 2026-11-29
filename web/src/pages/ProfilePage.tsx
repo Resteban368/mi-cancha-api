@@ -3,7 +3,15 @@ import { Navigate } from 'react-router';
 import { Header } from '../components/Header';
 import { PitchBottomNav } from '../components/PitchChrome';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { Alert, Button, Card, Field, inputClass, PasswordField, Skeleton } from '../components/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  inputClass,
+  PasswordField,
+  Skeleton,
+} from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { accountPath } from '../lib/next';
 import { SPORT_LABELS } from '../lib/format';
@@ -20,7 +28,8 @@ export function ProfilePage() {
     if (me.status === 401) signOut();
   }, [me.status, signOut]);
 
-  if (!token) return <Navigate to={accountPath('ingresar', '/perfil')} replace />;
+  if (!token)
+    return <Navigate to={accountPath('ingresar', '/perfil')} replace />;
 
   return (
     <>
@@ -30,7 +39,9 @@ export function ProfilePage() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Hola{me.data ? `, ${me.data.fullName.split(' ')[0]}` : ''}
           </h1>
-          <p className="mt-0.5 text-xs text-fg-3">Tus datos, para todas las sedes. Tus partidos están en Mis reservas.</p>
+          <p className="mt-0.5 text-xs text-fg-3">
+            Tus datos, para todas las sedes. Tus partidos están en Mis reservas.
+          </p>
         </div>
 
         <div className="mx-auto flex w-full max-w-md flex-col gap-4">
@@ -52,7 +63,9 @@ export function ProfilePage() {
           <Card className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold tracking-tight">Apariencia</h2>
-              <p className="mt-0.5 text-xs text-fg-3">Claro, oscuro o el del dispositivo.</p>
+              <p className="mt-0.5 text-xs text-fg-3">
+                Claro, oscuro o el del dispositivo.
+              </p>
             </div>
             <ThemeToggle />
           </Card>
@@ -87,11 +100,15 @@ function ProfileForm({
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => {
-    setSaved(false);
-    setForm((f) => ({ ...f, [key]: e.target.value }));
-  };
-  const missing = [!player.email && 'correo', !player.documentId && 'cédula'].filter(Boolean);
+  const set =
+    (key: keyof typeof form) => (e: { target: { value: string } }) => {
+      setSaved(false);
+      setForm((f) => ({ ...f, [key]: e.target.value }));
+    };
+  const missing = [
+    !player.email && 'correo',
+    !player.documentId && 'cédula',
+  ].filter(Boolean);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -125,20 +142,36 @@ function ProfileForm({
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {missing.length > 0 && (
           <Alert tone="warn">
-            Completa tu {missing.join(' y ')}: las sedes los usan para identificarte al llegar.
+            Completa tu {missing.join(' y ')}: las sedes los usan para
+            identificarte al llegar.
           </Alert>
         )}
         {error && <Alert>{error}</Alert>}
         {saved && <Alert tone="success">Guardamos tus datos.</Alert>}
-        <Field label="Nombre completo" autoComplete="name" required minLength={2} value={form.fullName} onChange={set('fullName')} />
+        <Field
+          label="Nombre completo"
+          autoComplete="name"
+          required
+          minLength={2}
+          value={form.fullName}
+          onChange={set('fullName')}
+        />
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Celular</span>
           <p className="flex min-h-11 items-center justify-between rounded-xl border border-border bg-surface-2 px-3 text-sm">
             {player.phone}
-            <span className="text-xs font-semibold text-accent-text">Verificado</span>
+            <span className="text-xs font-semibold text-accent-text">
+              Verificado
+            </span>
           </p>
         </div>
-        <Field label="Correo electrónico" type="email" autoComplete="email" value={form.email} onChange={set('email')} />
+        <Field
+          label="Correo electrónico"
+          type="email"
+          autoComplete="email"
+          value={form.email}
+          onChange={set('email')}
+        />
         <Field
           label="Cédula"
           inputMode="numeric"
@@ -146,12 +179,24 @@ function ProfileForm({
           onChange={set('documentId')}
           hint="También te sirve para ingresar"
         />
-        <Field label="Fecha de nacimiento" type="date" optional value={form.birthDate} onChange={set('birthDate')} />
+        <Field
+          label="Fecha de nacimiento"
+          type="date"
+          optional
+          value={form.birthDate}
+          onChange={set('birthDate')}
+        />
         <div className="flex flex-col gap-1.5">
           <label htmlFor="favorite-sport" className="text-sm font-medium">
-            Deporte favorito <span className="font-normal text-fg-3">(opcional)</span>
+            Deporte favorito{' '}
+            <span className="font-normal text-fg-3">(opcional)</span>
           </label>
-          <select id="favorite-sport" className={inputClass} value={form.favoriteSport} onChange={set('favoriteSport')}>
+          <select
+            id="favorite-sport"
+            className={inputClass}
+            value={form.favoriteSport}
+            onChange={set('favoriteSport')}
+          >
             <option value="">Sin elegir</option>
             {Object.entries(SPORT_LABELS).map(([code, name]) => (
               <option key={code} value={code}>
@@ -170,14 +215,19 @@ function ProfileForm({
 
 /** Cambiar la contraseña: pide la actual para confirmar que es el dueño de la cuenta. */
 function PasswordForm({ token }: { token: string }) {
-  const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
+  const [form, setForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirm: '',
+  });
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => {
-    setSaved(false);
-    setForm((f) => ({ ...f, [key]: e.target.value }));
-  };
+  const set =
+    (key: keyof typeof form) => (e: { target: { value: string } }) => {
+      setSaved(false);
+      setForm((f) => ({ ...f, [key]: e.target.value }));
+    };
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -192,7 +242,10 @@ function PasswordForm({ token }: { token: string }) {
       await api<Player>('/player/password', {
         method: 'PUT',
         token,
-        body: { currentPassword: form.currentPassword, newPassword: form.newPassword },
+        body: {
+          currentPassword: form.currentPassword,
+          newPassword: form.newPassword,
+        },
       });
       setForm({ currentPassword: '', newPassword: '', confirm: '' });
       setSaved(true);
@@ -207,8 +260,12 @@ function PasswordForm({ token }: { token: string }) {
     <Card>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         <div>
-          <h2 className="text-lg font-bold tracking-tight">Cambiar contraseña</h2>
-          <p className="mt-0.5 text-xs text-fg-3">Para tu seguridad, confirma tu contraseña actual.</p>
+          <h2 className="text-lg font-bold tracking-tight">
+            Cambiar contraseña
+          </h2>
+          <p className="mt-0.5 text-xs text-fg-3">
+            Para tu seguridad, confirma tu contraseña actual.
+          </p>
         </div>
         {error && <Alert>{error}</Alert>}
         {saved && <Alert tone="success">Contraseña actualizada.</Alert>}
@@ -221,7 +278,7 @@ function PasswordForm({ token }: { token: string }) {
         />
         <PasswordField
           label="Contraseña nueva"
-          hint="Mínimo 8 caracteres."
+          hint="Mínimo 8 caracteres, con letras y números."
           autoComplete="new-password"
           minLength={8}
           required

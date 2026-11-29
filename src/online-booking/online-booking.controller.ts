@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { AuthPayload } from '../common/auth/auth-payload.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { Public } from '../common/auth/public.decorator.js';
@@ -143,6 +144,7 @@ export class PublicBookingController {
 
   @Public()
   @Post('auth/register')
+  @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
   @ApiOperation({
     summary:
       'Registro, paso 2: crea la cuenta con el código del SMS o el token de /otp/verify',
@@ -178,6 +180,7 @@ export class PublicBookingController {
   @Public()
   @Post('auth/login')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } }) // 5 intentos/min por IP: corta brute force de cédula
   @ApiOperation({ summary: 'Iniciar sesión con celular o cédula y contraseña' })
   login(@Body() dto: LoginPlayerDto): Promise<PlayerSessionDto> {
     return this.players.login(dto);

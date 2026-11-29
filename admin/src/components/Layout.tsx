@@ -5,6 +5,7 @@ import {
   BrandMark,
   DashboardIcon,
   ListIcon,
+  LockIcon,
   LogoutIcon,
   PlanIcon,
   StoreIcon,
@@ -20,12 +21,15 @@ const NAV = [
   { to: '/catalogos', label: 'Catálogos', icon: ListIcon },
   { to: '/avisos', label: 'Avisos', icon: BellIcon },
   { to: '/auditoria', label: 'Auditoría', icon: ShieldIcon },
+  { to: '/seguridad', label: 'Seguridad', icon: LockIcon },
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   [
     'flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition',
-    isActive ? 'bg-accent-soft text-accent-text' : 'text-fg-2 hover:bg-surface-2 hover:text-fg',
+    isActive
+      ? 'bg-accent-soft text-accent-text'
+      : 'text-fg-2 hover:bg-surface-2 hover:text-fg',
   ].join(' ');
 
 export function Layout() {
@@ -65,7 +69,9 @@ export function Layout() {
           ))}
         </nav>
         <div className="hidden border-t border-border p-4 lg:block">
-          <p className="truncate text-sm font-medium text-fg">{user?.displayName}</p>
+          <p className="truncate text-sm font-medium text-fg">
+            {user?.displayName}
+          </p>
           <p className="text-xs text-fg-3">Super admin</p>
           <ThemeToggle className="mt-3" />
           <button

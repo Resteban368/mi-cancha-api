@@ -25,6 +25,12 @@ import type { OtpService } from '../otp/otp.service.js';
 const jwt = {
   signAsync: vi.fn().mockResolvedValue('token'),
 } as unknown as JwtService;
+const refreshTokens = {
+  issue: vi.fn().mockResolvedValue('refresh-token'),
+  consume: vi.fn(),
+  revoke: vi.fn(),
+  revokeAllForUser: vi.fn(),
+};
 
 describe('PlayerAuthService', () => {
   let prisma: PrismaMock;
@@ -46,6 +52,7 @@ describe('PlayerAuthService', () => {
       prisma as unknown as PrismaService,
       jwt,
       otp as unknown as OtpService,
+      refreshTokens as never,
     );
     prisma.user.findUnique.mockResolvedValue(null);
     prisma.user.create.mockImplementation(({ data }) => ({

@@ -26,6 +26,7 @@ import {
 } from '../../businesses/dto/business.dto.js';
 import { IsBusinessName, NoMarkup } from '../../common/dto/business-name.js';
 import { PageQueryDto } from '../../common/dto/page.dto.js';
+import { IsStrongPassword } from '../../common/dto/password-policy.js';
 import {
   PaymentConcept,
   PaymentStatus,
@@ -78,10 +79,11 @@ export class CreateClientDto {
   @IsEmail()
   email: string;
 
-  /** Contraseña inicial (mín. 8). */
+  /** Contraseña inicial (mín. 8, con letras y números). */
   @IsString()
   @MinLength(8)
   @MaxLength(72)
+  @IsStrongPassword()
   password: string;
 
   /** @example 3001234567 */

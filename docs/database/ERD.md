@@ -29,6 +29,9 @@ cambiarla (y aceptar la política de datos) en su primer ingreso."
 iniciar sesión ni usar la API (sus tokens dejan de valer)."
     String bannedReason "opcional · Motivo que escribió el super admin al bloquearla."
     String bannedById "opcional · Super admin que la bloqueó (sin llave foránea: el dato sobrevive si se borra esa cuenta)."
+    Boolean mfaEnabled "MFA (D16, solo SUPER_ADMIN): true una vez confirmado el primer código; false mientras
+hay un secreto pendiente de /auth/mfa/setup sin confirmar."
+    String mfaSecretEnc "opcional · Secreto TOTP cifrado (AES-256-GCM con MFA_ENCRYPTION_KEY); nunca en texto plano en la BD."
     DateTime createdAt
     DateTime updatedAt
   }
@@ -374,6 +377,19 @@ como sin plan activo (solo consulta) hasta que se le asigne uno."
     DateTime usedAt "opcional · Cuándo se usó; un código usado no se acepta otra vez."
     DateTime createdAt
   }
+  RefreshToken {
+    String id PK
+    String userId FK
+    String tokenHash UK "SHA-256 del token real: si se filtra la BD, no sirve para renovar sesiones."
+    DateTime expiresAt
+    DateTime createdAt
+  }
+  MfaRecoveryCode {
+    String id PK
+    String userId FK
+    String codeHash UK "SHA-256 del código real: si se filtra la BD, no sirve para entrar."
+    DateTime createdAt
+  }
   AuditLog {
     String id PK
     AuditCategory category
@@ -543,6 +559,8 @@ como sin plan activo (solo consulta) hasta que se le asigne uno."
   Amenity }o--o{ Business : "AmenityToBusiness"
   Business ||--o| Subscription : "subscription"
   Plan ||--o{ Subscription : "subscriptions"
+  User ||--o{ RefreshToken : "refreshTokens"
+  User ||--o{ MfaRecoveryCode : "mfaRecoveryCodes"
   User ||--o{ PushSubscription : "pushSubscriptions"
   NotificationImage |o--o{ NotificationBroadcast : "broadcasts"
   User ||--o{ Notification : "notifications"
@@ -575,6 +593,8 @@ Los negocios entran con email y contraseña; los jugadores con Google o Apple.
 - **Reservation**: Tiene cero o muchos Reservation (campo cancelledReservations). Cada Reservation apunta a este User.
 - **Refund**: Tiene cero o muchos Refund (campo refunds). Cada Refund apunta a este User.
 - **SlotHold**: Tiene cero o muchos SlotHold (campo slotHolds). Cada SlotHold apunta a este User.
+- **RefreshToken**: Tiene cero o muchos RefreshToken (campo refreshTokens). Cada RefreshToken apunta a este User.
+- **MfaRecoveryCode**: Tiene cero o muchos MfaRecoveryCode (campo mfaRecoveryCodes). Cada MfaRecoveryCode apunta a este User.
 
 ### Business
 
@@ -836,6 +856,23 @@ guarda solo su HMAC-SHA256, nunca el código; vencen a los 5 minutos y se
 invalidan tras 5 intentos fallidos.
 
 
+
+### RefreshToken
+
+Token opaco de renovación (D13): el access token dura poco (ver JWT_EXPIRES_IN)
+y este token, de un solo uso, permite obtener uno nuevo sin volver a pedir
+contraseña. Rotación: cada uso borra la fila y crea una nueva. El logout y el
+bloqueo de una cuenta borran sus filas, así los tokens ya repartidos dejan de
+servir para renovar (aunque el access token vigente siga unos minutos más).
+
+- **User**: Pertenece siempre a un User mediante userId; un User puede tener varios RefreshToken. Si se borra el User, se borran también sus RefreshToken.
+
+### MfaRecoveryCode
+
+Código de recuperación de MFA (D16): se muestran 8 una sola vez al confirmar MFA, de un
+solo uso cada uno, para entrar si el super admin pierde el celular con el authenticator.
+
+- **User**: Pertenece siempre a un User mediante userId; un User puede tener varios MfaRecoveryCode. Si se borra el User, se borran también sus MfaRecoveryCode.
 
 ### AuditLog
 

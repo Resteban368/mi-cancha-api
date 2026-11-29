@@ -9,6 +9,7 @@ import {
 } from '../../test/support/prisma-mock.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { BannedUsersService } from '../common/auth/banned-users.service.js';
+import type { RefreshTokenService } from '../common/auth/refresh-token.service.js';
 import {
   AuditCategory,
   ReservationStatus,
@@ -23,6 +24,7 @@ describe('UserBanService', () => {
   let service: UserBanService;
   const reservations = { cancelForBusiness: vi.fn() };
   const bannedUsers = { forget: vi.fn() };
+  const refreshTokens = { revokeAllForUser: vi.fn() };
   const audit = { log: vi.fn() };
   const ADMIN = 'sa-1';
 
@@ -39,16 +41,20 @@ describe('UserBanService', () => {
   beforeEach(() => {
     prisma = createPrismaMock();
     // El servicio usa la forma de arreglo: se ejecutan todas las operaciones.
-    prisma.$transaction.mockImplementation((ops: Promise<unknown>[]) => Promise.all(ops));
+    prisma.$transaction.mockImplementation((ops: Promise<unknown>[]) =>
+      Promise.all(ops),
+    );
     prisma.user.update.mockResolvedValue({});
     prisma.slotHold.deleteMany.mockResolvedValue({ count: 0 });
     reservations.cancelForBusiness.mockReset().mockResolvedValue({});
     bannedUsers.forget.mockReset();
+    refreshTokens.revokeAllForUser.mockReset().mockResolvedValue(undefined);
     audit.log.mockReset().mockResolvedValue(undefined);
     service = new UserBanService(
       prisma as unknown as PrismaService,
       reservations as unknown as ReservationsService,
       bannedUsers as unknown as BannedUsersService,
+      refreshTokens as unknown as RefreshTokenService,
       audit as unknown as AuditService,
     );
   });
@@ -57,7 +63,12 @@ describe('UserBanService', () => {
     it('guarda el motivo y quién bloqueó, libera sus apartados, corta su sesión y lo audita', async () => {
       prisma.user.findUnique.mockResolvedValue(player());
 
-      const result = await service.ban(ADMIN, 'p-1', { reason: '  Suplantación  ' }, '203.0.113.9');
+      const result = await service.ban(
+        ADMIN,
+        'p-1',
+        { reason: '  Suplantación  ' },
+        '203.0.113.9',
+      );
 
       const { data } = prisma.user.update.mock.calls[0][0];
       expect(prisma.user.update.mock.calls[0][0].where).toEqual({ id: 'p-1' });
@@ -66,10 +77,17 @@ describe('UserBanService', () => {
         bannedById: ADMIN,
         bannedAt: expect.any(Date),
       });
-      expect(prisma.slotHold.deleteMany).toHaveBeenCalledWith({ where: { playerId: 'p-1' } });
+      expect(prisma.slotHold.deleteMany).toHaveBeenCalledWith({
+        where: { playerId: 'p-1' },
+      });
       expect(bannedUsers.forget).toHaveBeenCalledWith('p-1');
+      expect(refreshTokens.revokeAllForUser).toHaveBeenCalledWith('p-1');
       expect(reservations.cancelForBusiness).not.toHaveBeenCalled();
-      expect(result).toMatchObject({ id: 'p-1', cancelledReservations: 0, failedCancellations: 0 });
+      expect(result).toMatchObject({
+        id: 'p-1',
+        cancelledReservations: 0,
+        failedCancellations: 0,
+      });
       expect(audit.log).toHaveBeenCalledWith(
         expect.objectContaining({
           category: AuditCategory.ADMIN,
@@ -95,9 +113,13 @@ describe('UserBanService', () => {
       ]);
       reservations.cancelForBusiness
         .mockResolvedValueOnce({})
-        .mockRejectedValueOnce(new ConflictException('ya cancelada con su grupo'));
+        .mockRejectedValueOnce(
+          new ConflictException('ya cancelada con su grupo'),
+        );
       // Primero lo cancelado, luego lo que sigue confirmado.
-      prisma.reservation.count.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+      prisma.reservation.count
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(0);
 
       const result = await service.ban(ADMIN, 'p-1', {
         reason: 'Fraude',
@@ -116,7 +138,10 @@ describe('UserBanService', () => {
         { reason: BAN_CANCELLATION_REASON },
         ADMIN,
       );
-      expect(result).toMatchObject({ cancelledReservations: 2, failedCancellations: 0 });
+      expect(result).toMatchObject({
+        cancelledReservations: 2,
+        failedCancellations: 0,
+      });
       expect(audit.log.mock.calls[0][0].metadata).toMatchObject({
         cancelFutureReservations: true,
         cancelledReservations: 2,
@@ -132,7 +157,9 @@ describe('UserBanService', () => {
       reservations.cancelForBusiness
         .mockRejectedValueOnce(new Error('base caída'))
         .mockResolvedValueOnce({});
-      prisma.reservation.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+      prisma.reservation.count
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(1);
 
       const result = await service.ban(ADMIN, 'p-1', {
         reason: 'Fraude',
@@ -140,45 +167,61 @@ describe('UserBanService', () => {
       });
 
       expect(reservations.cancelForBusiness).toHaveBeenCalledTimes(2);
-      expect(result).toMatchObject({ cancelledReservations: 1, failedCancellations: 1 });
+      expect(result).toMatchObject({
+        cancelledReservations: 1,
+        failedCancellations: 1,
+      });
     });
 
     it('en un negocio, las reservas a cancelar son las de su negocio', async () => {
       prisma.user.findUnique.mockResolvedValue(
-        player({ id: 'n-1', role: UserRole.ADMIN_NEGOCIO, business: { name: 'El Golazo' } }),
+        player({
+          id: 'n-1',
+          role: UserRole.ADMIN_NEGOCIO,
+          business: { name: 'El Golazo' },
+        }),
       );
       prisma.reservation.findMany.mockResolvedValue([]);
       prisma.reservation.count.mockResolvedValue(0);
 
-      await service.ban(ADMIN, 'n-1', { reason: 'Mora', cancelFutureReservations: true });
+      await service.ban(ADMIN, 'n-1', {
+        reason: 'Mora',
+        cancelFutureReservations: true,
+      });
 
       expect(prisma.reservation.findMany.mock.calls[0][0].where).toMatchObject({
         business: { ownerId: 'n-1' },
         status: ReservationStatus.CONFIRMED,
       });
-      expect(prisma.reservation.findMany.mock.calls[0][0].where).not.toHaveProperty('playerId');
+      expect(
+        prisma.reservation.findMany.mock.calls[0][0].where,
+      ).not.toHaveProperty('playerId');
     });
 
     it('no bloquea a un super admin', async () => {
-      prisma.user.findUnique.mockResolvedValue(player({ role: UserRole.SUPER_ADMIN }));
-
-      await expect(service.ban(ADMIN, 'p-1', { reason: 'x'.repeat(5) })).rejects.toBeInstanceOf(
-        ForbiddenException,
+      prisma.user.findUnique.mockResolvedValue(
+        player({ role: UserRole.SUPER_ADMIN }),
       );
+
+      await expect(
+        service.ban(ADMIN, 'p-1', { reason: 'x'.repeat(5) }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(audit.log).not.toHaveBeenCalled();
     });
 
     it('no repite el bloqueo de una cuenta ya bloqueada ni inventa usuarios', async () => {
-      prisma.user.findUnique.mockResolvedValueOnce(player({ bannedAt: new Date() }));
-      await expect(service.ban(ADMIN, 'p-1', { reason: 'otra vez' })).rejects.toBeInstanceOf(
-        ConflictException,
+      prisma.user.findUnique.mockResolvedValueOnce(
+        player({ bannedAt: new Date() }),
       );
+      await expect(
+        service.ban(ADMIN, 'p-1', { reason: 'otra vez' }),
+      ).rejects.toBeInstanceOf(ConflictException);
 
       prisma.user.findUnique.mockResolvedValueOnce(null);
-      await expect(service.ban(ADMIN, 'nadie', { reason: 'no existe' })).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.ban(ADMIN, 'nadie', { reason: 'no existe' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });
@@ -186,7 +229,9 @@ describe('UserBanService', () => {
   describe('desbloquear', () => {
     it('limpia el bloqueo, corta lo recordado y deja el rastro del motivo anterior', async () => {
       const bannedAt = new Date('2026-10-01T10:00:00Z');
-      prisma.user.findUnique.mockResolvedValue(player({ bannedAt, bannedReason: 'Fraude' }));
+      prisma.user.findUnique.mockResolvedValue(
+        player({ bannedAt, bannedReason: 'Fraude' }),
+      );
 
       await service.unban(ADMIN, 'p-1', '203.0.113.9');
 
@@ -199,21 +244,30 @@ describe('UserBanService', () => {
         expect.objectContaining({
           action: 'user.unbanned',
           entityId: 'p-1',
-          metadata: expect.objectContaining({ previousReason: 'Fraude', bannedAt }),
+          metadata: expect.objectContaining({
+            previousReason: 'Fraude',
+            bannedAt,
+          }),
         }),
       );
     });
 
     it('no desbloquea una cuenta que no está bloqueada', async () => {
       prisma.user.findUnique.mockResolvedValue(player());
-      await expect(service.unban(ADMIN, 'p-1')).rejects.toBeInstanceOf(ConflictException);
+      await expect(service.unban(ADMIN, 'p-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });
 
   it('la vista previa dice a quién y cuántas reservas futuras se cancelarían', async () => {
     prisma.user.findUnique.mockResolvedValue(
-      player({ id: 'n-1', role: UserRole.ADMIN_NEGOCIO, business: { name: 'El Golazo' } }),
+      player({
+        id: 'n-1',
+        role: UserRole.ADMIN_NEGOCIO,
+        business: { name: 'El Golazo' },
+      }),
     );
     prisma.reservation.count.mockResolvedValue(7);
 

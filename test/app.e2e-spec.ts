@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { UserRole } from '../src/generated/prisma/enums.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { setupApp } from '../src/setup-app.js';
 
 const DEMO = { email: 'admin@micancha.co', password: 'MiCancha2026!' };
@@ -50,14 +51,30 @@ describe('Mi Cancha API (e2e)', () => {
       .expect(401));
 
   it('bloquea a un jugador en las rutas del negocio', async () => {
+    // El sub debe existir en la BD: el guard ahora verifica la cuenta real,
+    // no solo la firma del token (evita UUIDs inventados con rol forjado).
+    const player = await app
+      .get(PrismaService)
+      .user.findFirstOrThrow({ where: { role: UserRole.JUGADOR } });
     const playerToken = await app
       .get(JwtService)
-      .signAsync({ sub: 'jugador-demo', role: UserRole.JUGADOR });
+      .signAsync({ sub: player.id, role: UserRole.JUGADOR });
     await request(app.getHttpServer())
       .get('/api/v1/business/profile')
       .set('Authorization', `Bearer ${playerToken}`)
       .expect(403);
   });
+
+  it('rechaza un token con un sub inventado (no existe en la BD)', () =>
+    app
+      .get(JwtService)
+      .signAsync({ sub: 'uuid-inventado', role: UserRole.SUPER_ADMIN })
+      .then((forged) =>
+        request(app.getHttpServer())
+          .get('/api/v1/business/profile')
+          .set('Authorization', `Bearer ${forged}`)
+          .expect(401),
+      ));
 
   it('devuelve el perfil del negocio demo', async () => {
     const res = await request(app.getHttpServer())

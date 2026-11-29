@@ -3,7 +3,12 @@ import type { AuthUser } from './types';
 
 export interface AuthContextValue {
   user: AuthUser | null;
-  login: (email: string, password: string) => Promise<void>;
+  /** true si la cuenta tiene MFA: hay que completar con verifyMfa(code) en vez de haber entrado ya. */
+  login: (email: string, password: string) => Promise<{ mfaRequired: boolean }>;
+  /** Segundo paso del login cuando login() devolvió mfaRequired: true. */
+  verifyMfa: (code: string) => Promise<void>;
+  /** Refresca `user` (p. ej. tras activar o apagar MFA en /seguridad). */
+  refreshUser: () => Promise<void>;
   logout: () => void;
 }
 

@@ -2,6 +2,7 @@ import {
   createPrismaMock,
   PrismaMock,
 } from '../../../test/support/prisma-mock.js';
+import { UserRole } from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import {
   ACCOUNT_BANNED_CODE,
@@ -45,13 +46,31 @@ describe('BannedUsersService', () => {
     expect(await service.isBanned('fantasma')).toBe(false);
   });
 
+  it('getAccount devuelve el rol y el bloqueo reales, o null si el sub no existe', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      role: UserRole.SUPER_ADMIN,
+      bannedAt: null,
+    });
+    expect(await service.getAccount('u-1', 1_000)).toEqual({
+      role: UserRole.SUPER_ADMIN,
+      bannedAt: null,
+    });
+
+    prisma.user.findUnique.mockResolvedValue(null);
+    // UUID inventado para forjar un token: no existe en la BD.
+    expect(await service.getAccount('uuid-inventado', 1_000)).toBeNull();
+  });
+
   it('assertNotBanned lanza 403 con código ACCOUNT_BANNED solo si está bloqueada', () => {
     expect(() => assertNotBanned({ bannedAt: null })).not.toThrow();
     try {
       assertNotBanned({ bannedAt: new Date() });
       expect.unreachable();
     } catch (error) {
-      const e = error as { getStatus(): number; getResponse(): { code: string; message: string } };
+      const e = error as {
+        getStatus(): number;
+        getResponse(): { code: string; message: string };
+      };
       expect(e.getStatus()).toBe(403);
       expect(e.getResponse()).toMatchObject({
         code: ACCOUNT_BANNED_CODE,

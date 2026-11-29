@@ -12,15 +12,19 @@ import type { AuthenticatedRequest } from './current-user.decorator.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
 
 /**
- * Guard global: exige un Bearer token válido salvo en endpoints @Public(), y
- * corta las cuentas bloqueadas aunque su token siga vigente.
+ * Guard global: exige un Bearer token válido salvo en endpoints @Public(),
+ * corta las cuentas bloqueadas aunque su token siga vigente, y rechaza
+ * tokens forjados cuyo `sub` no exista en la BD o cuyo `role` ya no
+ * coincida con el de la cuenta: defensa en profundidad para que, aunque la
+ * clave privada RS256 se filtrara, un UUID inventado o un rol manipulado en
+ * el payload no basten para obtener acceso total.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     private readonly reflector: Reflector,
-    private readonly banned: BannedUsersService,
+    private readonly accounts: BannedUsersService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -36,12 +40,23 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Falta el token de acceso');
     }
 
+    let payload: AuthPayload;
     try {
-      request.user = await this.jwt.verifyAsync<AuthPayload>(token);
+      payload = await this.jwt.verifyAsync<AuthPayload>(token);
     } catch {
       throw new UnauthorizedException('Token inválido o expirado');
     }
-    if (await this.banned.isBanned(request.user.sub)) throw accountBanned();
+
+    const account = await this.accounts.getAccount(payload.sub);
+    if (!account) {
+      throw new UnauthorizedException('Token inválido: la cuenta no existe');
+    }
+    if (account.bannedAt) throw accountBanned();
+    if (account.role !== payload.role) {
+      throw new UnauthorizedException('Token inválido: el rol no coincide');
+    }
+
+    request.user = payload;
     return true;
   }
 }

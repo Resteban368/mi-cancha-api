@@ -7,7 +7,7 @@ Stack: **NestJS 12** (ESM), **PostgreSQL** y **Prisma 7**, con JWT propio y vali
 
 ```bash
 npm install                 # genera el cliente de Prisma e instala el panel (admin/)
-cp .env.example .env        # y define un JWT_SECRET propio (mín. 32 caracteres)
+cp .env.example .env        # y genera tu par de claves JWT RS256 + un OTP_SECRET (ver .env.example)
 npm run db:up               # Postgres 17 en Docker (puerto 5433)
 npm run db:migrate          # aplica las migraciones
 npm run db:seed             # datos de demo
@@ -59,7 +59,7 @@ Proyecto Vercel **`mi-cancha-api`** (equipo `banestecodes-7711's projects`), con
 - Producción: https://mi-cancha-api.vercel.app — API en `/api/v1`, panel en `/admin` (Swagger desactivado en producción).
 - NestJS se detecta solo (`src/main.ts` → una Vercel Function con Fluid compute, región `iad1`, junto a Neon en `us-east-1`).
 - `vercel.json`: compila el panel en `public/admin` (lo sirve el CDN) y reescribe las rutas del panel a su `index.html`.
-- Variables de producción (sensibles): `DATABASE_URL` (Neon con pooler), `JWT_SECRET`, `JWT_EXPIRES_IN`, `APP_UTC_OFFSET`.
+- Variables de producción (sensibles): `DATABASE_URL` (Neon con pooler), `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY` (par RS256), `JWT_EXPIRES_IN`, `OTP_SECRET`, `APP_UTC_OFFSET`.
 - Las migraciones **no** corren en el build: aplícalas a Neon antes de desplegar cambios de schema (ver «Base de datos en Neon»).
 
 ## Diagrama de la base de datos

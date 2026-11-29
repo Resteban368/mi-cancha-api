@@ -9,6 +9,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { PlansPage } from './pages/PlansPage';
+import { SecurityPage } from './pages/SecurityPage';
 import { UsersPage } from './pages/UsersPage';
 
 export function App() {
@@ -25,6 +26,7 @@ export function App() {
         <Route path="catalogos" element={<CatalogsPage />} />
         <Route path="avisos" element={<NotificationsPage />} />
         <Route path="auditoria" element={<AuditPage />} />
+        <Route path="seguridad" element={<SecurityPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

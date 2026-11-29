@@ -1,16 +1,71 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { API_PREFIX, setupApp } from './setup-app.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
+  const isProduction = config.get<string>('NODE_ENV') === 'production';
   setupApp(app);
-  app.enableCors();
 
-  if (config.get<string>('NODE_ENV') !== 'production') {
+  // Headers de seguridad (clickjacking, MIME sniffing, referrer, etc.). La
+  // Content-Security-Policy solo aplica en producción: en dev bloquearía los
+  // scripts inline de Swagger UI (/docs, deshabilitado en producción).
+  app.use(
+    helmet({
+      contentSecurityPolicy: isProduction
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              // El panel y la web de reservas llevan un pequeño script inline
+              // para fijar el tema antes de pintar (evita el parpadeo).
+              scriptSrc: ["'self'", "'unsafe-inline'"],
+              styleSrc: [
+                "'self'",
+                "'unsafe-inline'",
+                'https://fonts.googleapis.com',
+              ],
+              fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+              imgSrc: ["'self'", 'data:', 'https:'],
+              connectSrc: ["'self'"],
+              objectSrc: ["'none'"],
+              baseUri: ["'self'"],
+              // Bloquea clickjacking (V07): nadie puede incrustar el panel o
+              // la web de reservas en un <iframe>.
+              frameAncestors: ["'none'"],
+            },
+          }
+        : false,
+      // Las imágenes (fotos de negocios/canchas) se sirven a la app Flutter y
+      // a vistas previas de redes sociales (og:image) fuera del navegador.
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      crossOriginEmbedderPolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    }),
+  );
+
+  // El panel (/admin) y la web de reservas (/reservar) son same-origin (los
+  // sirve esta misma API) y no pasan por CORS. Sin CORS_ORIGINS, ningún sitio
+  // externo puede leer las respuestas desde un navegador (antes era "*" con
+  // Authorization permitido: cualquier web podía hacer login, registrar
+  // cuentas o leer datos autenticados cross-origin).
+  const corsOrigins = config
+    .get<string>('CORS_ORIGINS')
+    ?.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  app.enableCors({
+    origin: corsOrigins?.length ? corsOrigins : false,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    maxAge: 86_400,
+  });
+
+  if (!isProduction) {
     const document = SwaggerModule.createDocument(
       app,
       new DocumentBuilder()

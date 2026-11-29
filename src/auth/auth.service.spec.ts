@@ -11,9 +11,11 @@ import {
   createPrismaMock,
   PrismaMock,
 } from '../../test/support/prisma-mock.js';
+import { RefreshTokenService } from '../common/auth/refresh-token.service.js';
 import { UserRole } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
+import { MfaService } from './mfa.service.js';
 import { SocialTokenVerifier } from './social-token.verifier.js';
 
 const baseUser = {
@@ -35,16 +37,31 @@ describe('AuthService', () => {
   let prisma: PrismaMock;
   const social = { verifyGoogle: vi.fn(), verifyApple: vi.fn() };
   const jwt = { signAsync: vi.fn().mockResolvedValue('signed-token') };
+  const refreshTokens = {
+    issue: vi.fn().mockResolvedValue('refresh-token'),
+    consume: vi.fn(),
+    revoke: vi.fn(),
+    revokeAllForUser: vi.fn(),
+  };
+  const mfa = {
+    issuePendingToken: vi.fn().mockResolvedValue('mfa-pending-token'),
+    consumePendingToken: vi.fn(),
+    verifyCode: vi.fn(),
+  };
 
   beforeEach(async () => {
     prisma = createPrismaMock();
     vi.clearAllMocks();
+    refreshTokens.issue.mockResolvedValue('refresh-token');
+    mfa.issuePendingToken.mockResolvedValue('mfa-pending-token');
     const moduleRef = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwt },
         { provide: SocialTokenVerifier, useValue: social },
+        { provide: RefreshTokenService, useValue: refreshTokens },
+        { provide: MfaService, useValue: mfa },
       ],
     }).compile();
     service = moduleRef.get(AuthService);
@@ -66,6 +83,8 @@ describe('AuthService', () => {
       await expect(
         bcrypt.compare('nueva12345', data.passwordHash),
       ).resolves.toBe(true);
+      // Cierra las demás sesiones: ya no pueden renovar su token.
+      expect(refreshTokens.revokeAllForUser).toHaveBeenCalledWith('user-1');
     });
 
     it('rechaza (400, no 401) una contraseña actual incorrecta', async () => {
@@ -218,10 +237,10 @@ describe('AuthService', () => {
         ...baseUser,
         passwordHash: await bcrypt.hash('correcta1', 4),
       });
-      const result = await service.loginBusiness({
+      const result = (await service.loginBusiness({
         email: baseUser.email,
         password: 'correcta1',
-      });
+      })) as { user: unknown; refreshToken: string };
       expect(jwt.signAsync).toHaveBeenCalledWith({
         sub: 'user-1',
         role: UserRole.ADMIN_NEGOCIO,
@@ -231,6 +250,26 @@ describe('AuthService', () => {
         displayName: 'Andrés',
         role: UserRole.ADMIN_NEGOCIO,
       });
+      expect(result.refreshToken).toBe('refresh-token');
+      expect(refreshTokens.issue).toHaveBeenCalledWith('user-1');
+    });
+
+    it('pide el segundo paso (MFA) en vez de emitir el token, si la cuenta lo tiene activado', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...baseUser,
+        mfaEnabled: true,
+        passwordHash: await bcrypt.hash('correcta1', 4),
+      });
+      const result = await service.loginBusiness({
+        email: baseUser.email,
+        password: 'correcta1',
+      });
+      expect(result).toEqual({
+        mfaRequired: true,
+        mfaToken: 'mfa-pending-token',
+      });
+      expect(jwt.signAsync).not.toHaveBeenCalled();
+      expect(refreshTokens.issue).not.toHaveBeenCalled();
     });
 
     it('rechaza a una cuenta bloqueada aunque la contraseña coincida, sin emitir token', async () => {
@@ -344,6 +383,89 @@ describe('AuthService', () => {
       await expect(
         service.signInWithGoogle({ idToken: 'token' }),
       ).rejects.toThrow(ConflictException);
+    });
+  });
+
+  describe('refresh', () => {
+    it('consume el refresh token y emite uno nuevo con el rol vigente en la BD', async () => {
+      refreshTokens.consume.mockResolvedValue('user-1');
+      prisma.user.findUnique.mockResolvedValue(baseUser);
+
+      const result = await service.refresh({ refreshToken: 'viejo' });
+
+      expect(refreshTokens.consume).toHaveBeenCalledWith('viejo');
+      expect(jwt.signAsync).toHaveBeenCalledWith({
+        sub: 'user-1',
+        role: UserRole.ADMIN_NEGOCIO,
+      });
+      expect(result.accessToken).toBe('signed-token');
+      expect(result.refreshToken).toBe('refresh-token');
+    });
+
+    it('rechaza un refresh token inválido, vencido o de una cuenta que ya no existe', async () => {
+      refreshTokens.consume.mockResolvedValue(null);
+      await expect(service.refresh({ refreshToken: 'malo' })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(jwt.signAsync).not.toHaveBeenCalled();
+
+      refreshTokens.consume.mockResolvedValue('fantasma');
+      prisma.user.findUnique.mockResolvedValue(null);
+      await expect(
+        service.refresh({ refreshToken: 'huerfano' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('no deja renovar a una cuenta bloqueada', async () => {
+      refreshTokens.consume.mockResolvedValue('user-1');
+      prisma.user.findUnique.mockResolvedValue({
+        ...baseUser,
+        bannedAt: new Date(),
+      });
+      await expect(service.refresh({ refreshToken: 'viejo' })).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+  });
+
+  describe('logout', () => {
+    it('revoca el refresh token', async () => {
+      await service.logout({ refreshToken: 'token-1' });
+      expect(refreshTokens.revoke).toHaveBeenCalledWith('token-1');
+    });
+  });
+
+  describe('loginMfa', () => {
+    it('emite la sesión si el código es correcto', async () => {
+      mfa.consumePendingToken.mockResolvedValue('user-1');
+      mfa.verifyCode.mockResolvedValue(true);
+      prisma.user.findUnique.mockResolvedValue(baseUser);
+
+      const result = await service.loginMfa({
+        mfaToken: 'pending',
+        code: '123456',
+      });
+
+      expect(mfa.consumePendingToken).toHaveBeenCalledWith('pending');
+      expect(mfa.verifyCode).toHaveBeenCalledWith(baseUser, '123456');
+      expect(result.accessToken).toBe('signed-token');
+    });
+
+    it('rechaza un código incorrecto', async () => {
+      mfa.consumePendingToken.mockResolvedValue('user-1');
+      mfa.verifyCode.mockResolvedValue(false);
+      prisma.user.findUnique.mockResolvedValue(baseUser);
+
+      await expect(
+        service.loginMfa({ mfaToken: 'pending', code: '000000' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('propaga el rechazo de un mfaToken inválido o vencido', async () => {
+      mfa.consumePendingToken.mockRejectedValue(new UnauthorizedException());
+      await expect(
+        service.loginMfa({ mfaToken: 'malo', code: '123456' }),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });

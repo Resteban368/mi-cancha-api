@@ -12,6 +12,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { NoMarkup } from '../../common/dto/business-name.js';
 import type { Page } from '../../common/dto/page.dto.js';
 import {
   Sport,
@@ -44,6 +45,7 @@ export class CustomerInputDto {
   @IsString()
   @MinLength(2)
   @MaxLength(100)
+  @NoMarkup()
   name: string;
 
   /** Se guardan solo los dígitos (y el + inicial). @example 300 123 4567 */
@@ -70,6 +72,7 @@ export class CreateCustomerDto extends CustomerInputDto {
   @IsOptional()
   @IsString()
   @MaxLength(1000)
+  @NoMarkup()
   notes?: string | null;
 }
 

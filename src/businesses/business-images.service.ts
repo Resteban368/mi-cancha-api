@@ -49,7 +49,7 @@ export class BusinessImagesService {
     businessId: string,
     file: UploadedImage | undefined,
   ): Promise<void> {
-    const upload = validateImage(file);
+    const upload = await validateImage(file);
     const stored = await this.store(businessId, upload);
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -82,7 +82,7 @@ export class BusinessImagesService {
     businessId: string,
     file: UploadedImage | undefined,
   ): Promise<void> {
-    const upload = validateImage(file);
+    const upload = await validateImage(file);
     const stored = await this.store(businessId, upload);
     let previous: { storagePath: string } | null;
     try {

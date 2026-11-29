@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { BannedUsersService } from '../common/auth/banned-users.service.js';
+import { RefreshTokenService } from '../common/auth/refresh-token.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   AuditCategory,
@@ -34,6 +35,7 @@ export class UserBanService {
     private readonly prisma: PrismaService,
     private readonly reservations: ReservationsService,
     private readonly bannedUsers: BannedUsersService,
+    private readonly refreshTokens: RefreshTokenService,
     private readonly audit: AuditService,
   ) {}
 
@@ -75,11 +77,17 @@ export class UserBanService {
       this.prisma.slotHold.deleteMany({ where: { playerId: user.id } }),
     ]);
     this.bannedUsers.forget(user.id);
+    // No puede renovar su sesión aunque todavía le quede access token vigente.
+    await this.refreshTokens.revokeAllForUser(user.id);
 
     let cancelled = 0;
     let failed = 0;
     if (dto.cancelFutureReservations) {
-      ({ cancelled, failed } = await this.cancelFutureReservations(user, adminId, now));
+      ({ cancelled, failed } = await this.cancelFutureReservations(
+        user,
+        adminId,
+        now,
+      ));
     }
 
     await this.audit.log({
@@ -106,7 +114,11 @@ export class UserBanService {
     };
   }
 
-  async unban(adminId: string, userId: string, ip?: string | null): Promise<void> {
+  async unban(
+    adminId: string,
+    userId: string,
+    ip?: string | null,
+  ): Promise<void> {
     const user = await this.requireBannable(userId);
     if (!user.bannedAt) {
       throw new ConflictException('Esta cuenta no está bloqueada');
@@ -157,7 +169,10 @@ export class UserBanService {
           adminId,
         );
       } catch (error) {
-        if (error instanceof ConflictException || error instanceof NotFoundException) {
+        if (
+          error instanceof ConflictException ||
+          error instanceof NotFoundException
+        ) {
           continue;
         }
         this.logger.error(
@@ -174,7 +189,9 @@ export class UserBanService {
           cancelledAt: { gte: startedAt },
         },
       }),
-      this.prisma.reservation.count({ where: this.futureWhere(user, startedAt) }),
+      this.prisma.reservation.count({
+        where: this.futureWhere(user, startedAt),
+      }),
     ]);
     return { cancelled, failed };
   }
@@ -186,7 +203,10 @@ export class UserBanService {
       : { business: { ownerId: user.id } };
   }
 
-  private futureWhere(user: BannableUser, now: Date): Prisma.ReservationWhereInput {
+  private futureWhere(
+    user: BannableUser,
+    now: Date,
+  ): Prisma.ReservationWhereInput {
     return {
       ...this.scope(user),
       status: ReservationStatus.CONFIRMED,

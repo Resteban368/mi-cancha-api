@@ -22,12 +22,25 @@ export class EnvironmentVariables {
   @IsNotEmpty()
   DATABASE_URL: string;
 
+  /** Clave privada RS256 (PEM en base64) con la que la API firma los JWT de sesión. */
   @IsString()
-  @MinLength(32)
-  JWT_SECRET: string;
+  @IsNotEmpty()
+  JWT_PRIVATE_KEY: string;
 
+  /** Clave pública RS256 (PEM en base64) con la que se verifican esos JWT. */
   @IsString()
-  JWT_EXPIRES_IN: string = '7d';
+  @IsNotEmpty()
+  JWT_PUBLIC_KEY: string;
+
+  /** Vigencia del access token. Corto a propósito: la sesión se renueva con un refresh token (D13). */
+  @IsString()
+  JWT_EXPIRES_IN: string = '15m';
+
+  /** Días que dura el refresh token (D13); el usuario no tiene que volver a loguearse antes. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  REFRESH_TOKEN_DAYS: number = 30;
 
   /** Desfase horario del negocio, p. ej. -05:00 para Colombia. */
   @Matches(/^[+-]\d{2}:\d{2}$/)
@@ -80,6 +93,18 @@ export class EnvironmentVariables {
   @IsString()
   PUBLIC_API_URL?: string;
 
+  /**
+   * Orígenes externos (separados por coma) autorizados a llamar la API desde
+   * el navegador con CORS, p. ej. "https://app.midominio.com,https://negocio.midominio.com".
+   * El panel (/admin) y la web de reservas (/reservar) los sirve esta misma
+   * API, así que son same-origin y no necesitan estar aquí. Sin esta
+   * variable, CORS queda deshabilitado (ningún origen externo puede leer
+   * las respuestas desde un navegador); la app Flutter no usa CORS.
+   */
+  @IsOptional()
+  @IsString()
+  CORS_ORIGINS?: string;
+
   // --- SMS con Twilio (códigos OTP). Sin estas variables, fuera de
   // producción no se envían SMS y el código es el fijo de desarrollo. ---
 
@@ -107,11 +132,18 @@ export class EnvironmentVariables {
   @Matches(/^(\+[1-9]\d{6,14}|MG[0-9a-f]{32})$/)
   TWILIO_FROM_NUMBER?: string;
 
-  /** Secreto para el HMAC de los códigos OTP (mín. 32). Si falta se deriva de JWT_SECRET. */
-  @IsOptional()
+  /** Secreto para el HMAC de los códigos OTP y de las IP en auditoría (mín. 32). */
   @IsString()
   @MinLength(32)
-  OTP_SECRET?: string;
+  OTP_SECRET: string;
+
+  /**
+   * Clave AES-256 (32 bytes en base64) con la que se cifra el secreto TOTP de
+   * MFA (D16) antes de guardarlo: openssl rand -base64 32.
+   */
+  @IsString()
+  @IsNotEmpty()
+  MFA_ENCRYPTION_KEY: string;
 }
 
 export function validateEnv(

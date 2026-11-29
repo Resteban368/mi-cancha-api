@@ -15,7 +15,7 @@ describe('AuditService', () => {
   let service: AuditService;
   const config = new ConfigService({
     APP_UTC_OFFSET: '-05:00',
-    JWT_SECRET: 'a'.repeat(32),
+    OTP_SECRET: 'a'.repeat(32),
   });
 
   beforeEach(() => {
@@ -46,7 +46,9 @@ describe('AuditService', () => {
         metadata: { status: 401 },
       });
       expect(data.ipHash).toBe(
-        createHmac('sha256', otpSecret(config)).update('ip:203.0.113.9').digest('hex'),
+        createHmac('sha256', otpSecret(config))
+          .update('ip:203.0.113.9')
+          .digest('hex'),
       );
       expect(JSON.stringify(data)).not.toContain('203.0.113.9');
     });

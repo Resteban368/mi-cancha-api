@@ -24,6 +24,8 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { NoMarkup } from '../../common/dto/business-name.js';
+import { IsStrongPassword } from '../../common/dto/password-policy.js';
 import {
   CourtPhotoDto,
   CourtRateDto,
@@ -68,16 +70,18 @@ export class StartRegistrationDto {
   @IsString()
   @MinLength(2)
   @MaxLength(100)
+  @NoMarkup()
   fullName: string;
 
   /** Celular de Colombia; recibe el código por SMS y sirve para ingresar. @example 311 555 0001 */
   @IsPhoneNumber('CO', { message: PHONE_MESSAGE })
   phone: string;
 
-  /** Mínimo 8 caracteres. */
+  /** Mínimo 8 caracteres, con letras y números. */
   @IsString()
   @MinLength(8)
   @MaxLength(72)
+  @IsStrongPassword()
   password: string;
 
   /** Debe ser true: aceptación de la política de tratamiento de datos. */
@@ -111,10 +115,11 @@ export class ResetPasswordDto extends PhoneProofDto {
   @IsPhoneNumber('CO', { message: PHONE_MESSAGE })
   phone: string;
 
-  /** Contraseña nueva, mínimo 8 caracteres. */
+  /** Contraseña nueva, mínimo 8 caracteres con letras y números. */
   @IsString()
   @MinLength(8)
   @MaxLength(72)
+  @IsStrongPassword()
   password: string;
 }
 
@@ -125,6 +130,7 @@ export class UpdatePlayerProfileDto {
   @IsString()
   @MinLength(2)
   @MaxLength(100)
+  @NoMarkup()
   fullName?: string;
 
   /** @example laura@correo.com */
@@ -193,11 +199,14 @@ export class ChangePlayerPasswordDto {
   @IsString()
   @MinLength(8)
   @MaxLength(72)
+  @IsStrongPassword()
   newPassword: string;
 }
 
 export class PlayerSessionDto {
   accessToken: string;
+  /** De un solo uso: cámbialo por uno nuevo en POST /auth/refresh antes de que venza el access token. */
+  refreshToken: string;
   player: PlayerDto;
 }
 
@@ -235,6 +244,7 @@ export class WebReservationDto extends WebHoldDto {
   @IsOptional()
   @IsString()
   @MaxLength(200)
+  @NoMarkup()
   notes?: string;
 }
 

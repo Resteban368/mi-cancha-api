@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import sharp from 'sharp';
 
 /** Vercel corta los cuerpos en 4,5 MB: 4 MB deja margen para el multipart. */
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -25,8 +26,16 @@ const IMAGE_TYPES = [
   },
 ];
 
-/** Valida la imagen subida (presente, JPG o PNG, máx. 4 MB) y le añade su tipo. */
-export function validateImage(file: UploadedImage | undefined): ValidImage {
+/**
+ * Valida la imagen subida (presente, JPG o PNG, máx. 4 MB) y la reencoda con
+ * sharp: aplica la rotación EXIF y luego quita TODOS los metadatos (Comment,
+ * Artist, Copyright, GPS…), donde se encontraron payloads XSS almacenados sin
+ * sanitizar. El resultado es un archivo nuevo, no el original con los
+ * metadatos editados.
+ */
+export async function validateImage(
+  file: UploadedImage | undefined,
+): Promise<ValidImage> {
   if (!file?.size) {
     throw new BadRequestException('Adjunta la imagen en el campo "image"');
   }
@@ -37,9 +46,23 @@ export function validateImage(file: UploadedImage | undefined): ValidImage {
     magic.every((byte, i) => file.buffer[i] === byte),
   );
   if (!type) throw new BadRequestException('La imagen debe ser JPG o PNG');
+
+  let buffer: Buffer;
+  try {
+    // rotate() aplica la orientación EXIF a los píxeles; al no llamar
+    // withMetadata(), sharp no copia ningún metadato del original (es su
+    // comportamiento por defecto), así que el resultado no lleva EXIF.
+    const pipeline = sharp(file.buffer).rotate();
+    buffer =
+      type.contentType === 'image/png'
+        ? await pipeline.png().toBuffer()
+        : await pipeline.jpeg({ quality: 85 }).toBuffer();
+  } catch {
+    throw new BadRequestException('No se pudo procesar la imagen');
+  }
   return {
-    buffer: file.buffer,
-    size: file.size,
+    buffer,
+    size: buffer.length,
     contentType: type.contentType,
     extension: type.extension,
   };

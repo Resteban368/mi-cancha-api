@@ -38,15 +38,24 @@ export function ClientsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const debouncedSearch = useDebounced(search.trim());
 
-  const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(PAGE_SIZE),
+  });
   if (debouncedSearch) query.set('search', debouncedSearch);
   const clients = useApi<Page<Client>>(`/admin/clients?${query}`);
   const plans = useApi<Plan[]>('/admin/plans');
 
-  async function updateSubscription(client: Client, body: { planId?: string; isActive?: boolean }) {
+  async function updateSubscription(
+    client: Client,
+    body: { planId?: string; isActive?: boolean },
+  ) {
     setBusyId(client.id);
     try {
-      await api(`/admin/clients/${client.id}/subscription`, { method: 'PATCH', body });
+      await api(`/admin/clients/${client.id}/subscription`, {
+        method: 'PATCH',
+        body,
+      });
       notify(
         body.isActive === undefined
           ? `Plan de ${client.name} actualizado`
@@ -108,7 +117,9 @@ export function ClientsPage() {
             ))}
           </div>
         ) : clients.data && clients.data.items.length === 0 ? (
-          <EmptyState title={debouncedSearch ? 'Sin resultados' : 'Aún no hay clientes'}>
+          <EmptyState
+            title={debouncedSearch ? 'Sin resultados' : 'Aún no hay clientes'}
+          >
             {debouncedSearch
               ? `Ningún cliente coincide con “${debouncedSearch}”.`
               : 'Crea el primero con “Nuevo cliente”.'}
@@ -135,17 +146,25 @@ export function ClientsPage() {
                   {clients.data.items.map((client) => (
                     <tr key={client.id}>
                       <Td>
-                        <Link to={client.id} className="font-medium hover:text-accent-text hover:underline">
+                        <Link
+                          to={client.id}
+                          className="font-medium hover:text-accent-text hover:underline"
+                        >
                           {client.name}
                         </Link>
                         <p className="text-xs text-fg-3">
-                          {client.city ? `${client.city.name}, ${client.city.department.name}` : 'Sin ciudad'} · {client.neighborhood}
+                          {client.city
+                            ? `${client.city.name}, ${client.city.department.name}`
+                            : 'Sin ciudad'}{' '}
+                          · {client.neighborhood}
                         </p>
                       </Td>
                       <Td>
                         <p>{client.owner.fullName}</p>
                         <p className="text-xs text-fg-3">
-                          {[client.owner.email, client.owner.phone].filter(Boolean).join(' · ')}
+                          {[client.owner.email, client.owner.phone]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </p>
                       </Td>
                       <Td>
@@ -154,12 +173,17 @@ export function ClientsPage() {
                           className="h-9 min-w-48"
                           value={client.plan?.id ?? ''}
                           disabled={busyId === client.id || !plans.data}
-                          onChange={(e) => updateSubscription(client, { planId: e.target.value })}
+                          onChange={(e) =>
+                            updateSubscription(client, {
+                              planId: e.target.value,
+                            })
+                          }
                         >
                           {!client.plan && <option value="">Sin plan</option>}
                           {plans.data?.map((plan) => (
                             <option key={plan.id} value={plan.id}>
-                              {plan.pricedByCourts && client.plan?.id === plan.id
+                              {plan.pricedByCourts &&
+                              client.plan?.id === plan.id
                                 ? `${plan.name} · ${client.plan.courtLimit} cancha(s) · ${formatCop(client.plan.monthlyPrice)}`
                                 : plan.pricedByCourts
                                   ? `${plan.name} · según canchas`
@@ -169,7 +193,9 @@ export function ClientsPage() {
                         </Select>
                       </Td>
                       <Td align="right" className="tabular">
-                        {client.plan ? formatCop(client.totalMonthlyPrice) : '—'}
+                        {client.plan
+                          ? formatCop(client.totalMonthlyPrice)
+                          : '—'}
                       </Td>
                       <Td align="right" className="tabular">
                         {client.activeCourts}
@@ -179,19 +205,33 @@ export function ClientsPage() {
                           <Switch
                             checked={client.subscriptionActive}
                             disabled={busyId === client.id || !client.plan}
-                            label={client.subscriptionActive ? 'Suspender cliente' : 'Reactivar cliente'}
-                            onChange={(isActive) => updateSubscription(client, { isActive })}
+                            label={
+                              client.subscriptionActive
+                                ? 'Suspender cliente'
+                                : 'Reactivar cliente'
+                            }
+                            onChange={(isActive) =>
+                              updateSubscription(client, { isActive })
+                            }
                           />
                           {client.trialEndsAt && client.subscriptionActive ? (
                             <TrialBadge trial={client} />
                           ) : (
-                            <Badge tone={client.subscriptionActive ? 'success' : 'warn'}>
-                              {client.subscriptionActive ? 'Activo' : 'Suspendido'}
+                            <Badge
+                              tone={
+                                client.subscriptionActive ? 'success' : 'warn'
+                              }
+                            >
+                              {client.subscriptionActive
+                                ? 'Activo'
+                                : 'Suspendido'}
                             </Badge>
                           )}
                         </div>
                       </Td>
-                      <Td className="whitespace-nowrap text-fg-2">{formatDate(client.createdAt)}</Td>
+                      <Td className="whitespace-nowrap text-fg-2">
+                        {formatDate(client.createdAt)}
+                      </Td>
                       <Td align="right">
                         <Link
                           to={client.id}
@@ -222,7 +262,9 @@ export function ClientsPage() {
         onClose={() => setCreating(false)}
         onCreated={(client) => {
           setCreating(false);
-          notify(`Cliente ${client.name} creado. Comparte el email y la contraseña con el negocio.`);
+          notify(
+            `Cliente ${client.name} creado. Comparte el email y la contraseña con el negocio.`,
+          );
           setSearch('');
           setPage(1);
           clients.reload();
@@ -246,9 +288,15 @@ const EMPTY_FORM = {
 };
 
 function generatePassword(): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const alphabet = letters + digits;
   const bytes = crypto.getRandomValues(new Uint32Array(12));
-  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]);
+  // El backend exige letras y números: los primeros dos se fuerzan para garantizarlo.
+  chars[0] = letters[bytes[0] % letters.length];
+  chars[1] = digits[bytes[1] % digits.length];
+  return chars.join('');
 }
 
 function CreateClientModal({
@@ -267,7 +315,8 @@ function CreateClientModal({
   const [saving, setSaving] = useState(false);
   const set = (key: keyof typeof EMPTY_FORM) => (value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
-  const selectedPlan = plans.find((plan) => plan.id === form.planId) ?? plans[0];
+  const selectedPlan =
+    plans.find((plan) => plan.id === form.planId) ?? plans[0];
 
   function close() {
     setForm(EMPTY_FORM);
@@ -287,7 +336,9 @@ function CreateClientModal({
           email: form.email.trim(),
           phone: form.phone.trim() || undefined,
           planId: form.planId || plans[0]?.id,
-          courts: selectedPlan?.pricedByCourts ? Number(form.courts) : undefined,
+          courts: selectedPlan?.pricedByCourts
+            ? Number(form.courts)
+            : undefined,
         },
       });
       setForm(EMPTY_FORM);
@@ -309,32 +360,78 @@ function CreateClientModal({
       footer={
         <>
           <Button onClick={close}>Cancelar</Button>
-          <Button type="submit" form="create-client" variant="primary" loading={saving}>
+          <Button
+            type="submit"
+            form="create-client"
+            variant="primary"
+            loading={saving}
+          >
             Crear cliente
           </Button>
         </>
       }
     >
-      <form id="create-client" onSubmit={onSubmit} className="flex flex-col gap-5">
+      <form
+        id="create-client"
+        onSubmit={onSubmit}
+        className="flex flex-col gap-5"
+      >
         {error && <ErrorBanner message={error} />}
         <fieldset className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-fg-3">
             Usuario del negocio
           </legend>
           <Field label="Nombre completo">
-            {(id) => <Input id={id} required minLength={2} value={form.fullName} onChange={(e) => set('fullName')(e.target.value)} />}
+            {(id) => (
+              <Input
+                id={id}
+                required
+                minLength={2}
+                value={form.fullName}
+                onChange={(e) => set('fullName')(e.target.value)}
+              />
+            )}
           </Field>
           <Field label="Teléfono" hint="Opcional">
-            {(id) => <Input id={id} type="tel" value={form.phone} onChange={(e) => set('phone')(e.target.value)} />}
+            {(id) => (
+              <Input
+                id={id}
+                type="tel"
+                value={form.phone}
+                onChange={(e) => set('phone')(e.target.value)}
+              />
+            )}
           </Field>
           <Field label="Email">
-            {(id) => <Input id={id} type="email" required autoComplete="off" value={form.email} onChange={(e) => set('email')(e.target.value)} />}
+            {(id) => (
+              <Input
+                id={id}
+                type="email"
+                required
+                autoComplete="off"
+                value={form.email}
+                onChange={(e) => set('email')(e.target.value)}
+              />
+            )}
           </Field>
-          <Field label="Contraseña inicial" hint="Mínimo 8 caracteres">
+          <Field
+            label="Contraseña inicial"
+            hint="Mínimo 8 caracteres, con letras y números"
+          >
             {(id) => (
               <div className="flex gap-2">
-                <Input id={id} required minLength={8} autoComplete="new-password" value={form.password} onChange={(e) => set('password')(e.target.value)} />
-                <Button size="md" onClick={() => set('password')(generatePassword())}>
+                <Input
+                  id={id}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={form.password}
+                  onChange={(e) => set('password')(e.target.value)}
+                />
+                <Button
+                  size="md"
+                  onClick={() => set('password')(generatePassword())}
+                >
                   Generar
                 </Button>
               </div>
@@ -342,13 +439,28 @@ function CreateClientModal({
           </Field>
         </fieldset>
         <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-fg-3">Negocio</legend>
+          <legend className="mb-3 text-xs font-semibold uppercase tracking-wide text-fg-3">
+            Negocio
+          </legend>
           <Field label="Nombre del negocio">
-            {(id) => <Input id={id} required minLength={2} value={form.businessName} onChange={(e) => set('businessName')(e.target.value)} />}
+            {(id) => (
+              <Input
+                id={id}
+                required
+                minLength={2}
+                value={form.businessName}
+                onChange={(e) => set('businessName')(e.target.value)}
+              />
+            )}
           </Field>
           <Field label="Plan">
             {(id) => (
-              <Select id={id} required value={form.planId || plans[0]?.id || ''} onChange={(e) => set('planId')(e.target.value)}>
+              <Select
+                id={id}
+                required
+                value={form.planId || plans[0]?.id || ''}
+                onChange={(e) => set('planId')(e.target.value)}
+              >
                 {plans.map((plan) => (
                   <option key={plan.id} value={plan.id}>
                     {plan.pricedByCourts
@@ -362,7 +474,12 @@ function CreateClientModal({
           {selectedPlan?.pricedByCourts && (
             <Field label="Canchas contratadas">
               {(id) => (
-                <Select id={id} required value={form.courts} onChange={(e) => set('courts')(e.target.value)}>
+                <Select
+                  id={id}
+                  required
+                  value={form.courts}
+                  onChange={(e) => set('courts')(e.target.value)}
+                >
                   {selectedPlan.courtPrices.map((row) => (
                     <option key={row.courts} value={row.courts}>
                       {row.courts} cancha(s) · {formatCop(row.monthlyPrice)}/mes
@@ -373,11 +490,27 @@ function CreateClientModal({
             </Field>
           )}
           <Field label="Dirección">
-            {(id) => <Input id={id} required minLength={3} value={form.address} onChange={(e) => set('address')(e.target.value)} />}
+            {(id) => (
+              <Input
+                id={id}
+                required
+                minLength={3}
+                value={form.address}
+                onChange={(e) => set('address')(e.target.value)}
+              />
+            )}
           </Field>
           <CityPicker cityId={form.cityId} onChange={set('cityId')} />
           <Field label="Barrio">
-            {(id) => <Input id={id} required minLength={2} value={form.neighborhood} onChange={(e) => set('neighborhood')(e.target.value)} />}
+            {(id) => (
+              <Input
+                id={id}
+                required
+                minLength={2}
+                value={form.neighborhood}
+                onChange={(e) => set('neighborhood')(e.target.value)}
+              />
+            )}
           </Field>
         </fieldset>
       </form>

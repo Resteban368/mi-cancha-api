@@ -28,7 +28,7 @@ export class CouponImagesService {
     couponId: string,
     file: UploadedImage | undefined,
   ): Promise<void> {
-    const upload = validateImage(file);
+    const upload = await validateImage(file);
     const coupon = await this.requireCoupon(businessId, couponId);
     const imageId = randomUUID();
     const imagePath = `${this.root}/${FOLDER}/${couponId}/${imageId}.${upload.extension}`;

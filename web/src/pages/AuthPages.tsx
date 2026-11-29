@@ -27,14 +27,36 @@ function CourtBackground() {
         <circle cx="200" cy="400" r="5" fill="#fff" />
         <rect x="110" y="60" width="180" height="110" strokeWidth="2" />
         <rect x="145" y="60" width="110" height="48" strokeWidth="2" />
-        <path d="M130 170A70 70 0 0 0 270 170" strokeDasharray="4 4" strokeWidth="2" />
+        <path
+          d="M130 170A70 70 0 0 0 270 170"
+          strokeDasharray="4 4"
+          strokeWidth="2"
+        />
         <path d="M64 60C64 220 336 220 336 60" strokeWidth="2" />
         <rect x="110" y="630" width="180" height="110" strokeWidth="2" />
         <rect x="145" y="692" width="110" height="48" strokeWidth="2" />
-        <path d="M130 630A70 70 0 0 1 270 630" strokeDasharray="4 4" strokeWidth="2" />
+        <path
+          d="M130 630A70 70 0 0 1 270 630"
+          strokeDasharray="4 4"
+          strokeWidth="2"
+        />
         <path d="M64 740C64 580 336 580 336 740" strokeWidth="2" />
-        <line x1="80" y1="280" x2="320" y2="280" strokeDasharray="6 4" strokeWidth="1.5" />
-        <line x1="80" y1="520" x2="320" y2="520" strokeDasharray="6 4" strokeWidth="1.5" />
+        <line
+          x1="80"
+          y1="280"
+          x2="320"
+          y2="280"
+          strokeDasharray="6 4"
+          strokeWidth="1.5"
+        />
+        <line
+          x1="80"
+          y1="520"
+          x2="320"
+          y2="520"
+          strokeDasharray="6 4"
+          strokeWidth="1.5"
+        />
         <line x1="200" y1="280" x2="200" y2="520" strokeWidth="1.5" />
       </svg>
       <div className="absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/10 blur-3xl" />
@@ -42,7 +64,15 @@ function CourtBackground() {
   );
 }
 
-function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+function AuthLayout({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="relative isolate flex min-h-screen flex-col overflow-hidden">
       <CourtBackground />
@@ -53,7 +83,10 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
             <div className="h-1 bg-accent" />
             <div className="p-6 sm:p-8">
               <div className="mb-6 flex justify-center">
-                <BrandMark size={64} className="rounded-[22%] shadow-lg shadow-accent/20" />
+                <BrandMark
+                  size={64}
+                  className="rounded-[22%] shadow-lg shadow-accent/20"
+                />
               </div>
               <div className="mb-8 text-center">
                 <h1 className="text-2xl font-bold text-fg">{title}</h1>
@@ -76,7 +109,9 @@ export function LoginPage() {
   const [form, setForm] = useState({ identifier: '', password: '' });
   // Si la sesión se cerró porque bloquearon la cuenta, se avisa una vez.
   const [error, setError] = useState<string | undefined>(() =>
-    takeBannedNotice() ? 'Tu cuenta está bloqueada. Contacta a soporte.' : undefined,
+    takeBannedNotice()
+      ? 'Tu cuenta está bloqueada. Contacta a soporte.'
+      : undefined,
   );
   const [saving, setSaving] = useState(false);
 
@@ -85,7 +120,12 @@ export function LoginPage() {
     setSaving(true);
     setError(undefined);
     try {
-      signIn(await api<PlayerSession>('/public/auth/login', { method: 'POST', body: form }));
+      signIn(
+        await api<PlayerSession>('/public/auth/login', {
+          method: 'POST',
+          body: form,
+        }),
+      );
       navigate(afterLoginPath(next));
     } catch (e) {
       setError(errorMessage(e));
@@ -95,7 +135,10 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Ingresa a tu cuenta" subtitle="Con tu celular y tu contraseña (o tu cédula si una sede te registró).">
+    <AuthLayout
+      title="Ingresa a tu cuenta"
+      subtitle="Con tu celular y tu contraseña (o tu cédula si una sede te registró)."
+    >
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
         <Field
@@ -118,12 +161,18 @@ export function LoginPage() {
         <Button type="submit" loading={saving}>
           Ingresar
         </Button>
-        <Link to={accountPath('recuperar', next)} className="-mt-1 text-center text-sm font-semibold text-accent-text">
+        <Link
+          to={accountPath('recuperar', next)}
+          className="-mt-1 text-center text-sm font-semibold text-accent-text"
+        >
           ¿Olvidaste tu contraseña?
         </Link>
         <p className="text-center text-sm text-fg-2">
           ¿No tienes cuenta?{' '}
-          <Link to={accountPath('registro', next)} className="font-semibold text-accent-text">
+          <Link
+            to={accountPath('registro', next)}
+            className="font-semibold text-accent-text"
+          >
             Regístrate
           </Link>
         </p>
@@ -143,12 +192,17 @@ export function WelcomePage() {
   const navigate = useNavigate();
   const mustChange = Boolean(player?.mustChangePassword);
   const needsConsent = Boolean(player?.needsDataConsent);
-  const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
+  const [form, setForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirm: '',
+  });
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
 
-  if (!token || !player) return <Navigate to={accountPath('ingresar', next)} replace />;
+  if (!token || !player)
+    return <Navigate to={accountPath('ingresar', next)} replace />;
   if (!mustChange && !needsConsent) return <Navigate to={next} replace />;
 
   async function onSubmit(event: FormEvent) {
@@ -165,11 +219,17 @@ export function WelcomePage() {
         updated = await api<Player>('/player/password', {
           method: 'PUT',
           token,
-          body: { currentPassword: form.currentPassword, newPassword: form.newPassword },
+          body: {
+            currentPassword: form.currentPassword,
+            newPassword: form.newPassword,
+          },
         });
       }
       if (needsConsent) {
-        updated = await api<Player>('/player/consent', { method: 'POST', token });
+        updated = await api<Player>('/player/consent', {
+          method: 'POST',
+          token,
+        });
       }
       setPlayer(updated);
       navigate(next, { replace: true });
@@ -195,16 +255,20 @@ export function WelcomePage() {
               autoComplete="current-password"
               required
               value={form.currentPassword}
-              onChange={(e) => setForm({ ...form, currentPassword: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, currentPassword: e.target.value })
+              }
             />
             <PasswordField
               label="Contraseña nueva"
-              hint="Mínimo 8 caracteres y distinta de tu cédula."
+              hint="Mínimo 8 caracteres, con letras y números, y distinta de tu cédula."
               autoComplete="new-password"
               minLength={8}
               required
               value={form.newPassword}
-              onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, newPassword: e.target.value })
+              }
             />
             <PasswordField
               label="Repite la contraseña nueva"
@@ -227,14 +291,22 @@ export function WelcomePage() {
             />
             <span>
               Acepto la{' '}
-              <Link to="/politica-de-datos" target="_blank" className="font-semibold text-accent-text underline">
+              <Link
+                to="/politica-de-datos"
+                target="_blank"
+                className="font-semibold text-accent-text underline"
+              >
                 política de tratamiento de datos personales
               </Link>
               .
             </span>
           </label>
         )}
-        <Button type="submit" loading={saving} disabled={needsConsent && !accepted}>
+        <Button
+          type="submit"
+          loading={saving}
+          disabled={needsConsent && !accepted}
+        >
           Guardar y continuar
         </Button>
       </form>
@@ -257,11 +329,18 @@ export function RegisterPage() {
   const [codeSent, setCodeSent] = useState(false);
   const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
-  const payload = () => ({ ...form, fullName: form.fullName.trim(), acceptDataPolicy: accepted });
+  const payload = () => ({
+    ...form,
+    fullName: form.fullName.trim(),
+    acceptDataPolicy: accepted,
+  });
 
   /** Valida los datos y envía el código; la cuenta aún no se crea. */
   async function sendCode() {
-    await api<unknown>('/public/auth/register/code', { method: 'POST', body: payload() });
+    await api<unknown>('/public/auth/register/code', {
+      method: 'POST',
+      body: payload(),
+    });
   }
 
   async function onSubmit(event: FormEvent) {
@@ -290,7 +369,10 @@ export function RegisterPage() {
 
   if (codeSent) {
     return (
-      <AuthLayout title="Verifica tu celular" subtitle="Es el último paso para crear tu cuenta.">
+      <AuthLayout
+        title="Verifica tu celular"
+        subtitle="Es el último paso para crear tu cuenta."
+      >
         <CodeStep
           phone={form.phone}
           submitLabel="Crear cuenta"
@@ -309,7 +391,14 @@ export function RegisterPage() {
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
-        <Field label="Nombre completo" autoComplete="name" required minLength={2} value={form.fullName} onChange={set('fullName')} />
+        <Field
+          label="Nombre completo"
+          autoComplete="name"
+          required
+          minLength={2}
+          value={form.fullName}
+          onChange={set('fullName')}
+        />
         <Field
           label="Celular"
           type="tel"
@@ -327,7 +416,7 @@ export function RegisterPage() {
           minLength={8}
           value={form.password}
           onChange={set('password')}
-          hint="Usa tu número de documento (cédula) como contraseña. Mínimo 8 caracteres."
+          hint="Mínimo 8 caracteres, con letras y números (no puede ser solo tu cédula)."
         />
         <label className="flex items-start gap-3 text-sm text-fg-2">
           <input
@@ -339,7 +428,11 @@ export function RegisterPage() {
           />
           <span>
             Autorizo el tratamiento de mis datos personales según la{' '}
-            <Link to="/politica-de-datos" target="_blank" className="font-semibold text-accent-text underline">
+            <Link
+              to="/politica-de-datos"
+              target="_blank"
+              className="font-semibold text-accent-text underline"
+            >
               política de tratamiento de datos
             </Link>
             .
@@ -350,7 +443,10 @@ export function RegisterPage() {
         </Button>
         <p className="text-center text-sm text-fg-2">
           ¿Ya tienes cuenta?{' '}
-          <Link to={accountPath('ingresar', next)} className="font-semibold text-accent-text">
+          <Link
+            to={accountPath('ingresar', next)}
+            className="font-semibold text-accent-text"
+          >
             Ingresa
           </Link>
         </p>
@@ -424,8 +520,9 @@ function CodeStep({
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <p className="text-sm text-fg-2">
-        Enviamos un código por SMS al <span className="font-semibold text-fg">{phone.trim()}</span>. Puede tardar
-        unos segundos en llegar.
+        Enviamos un código por SMS al{' '}
+        <span className="font-semibold text-fg">{phone.trim()}</span>. Puede
+        tardar unos segundos en llegar.
       </p>
       {error && <Alert>{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
@@ -446,15 +543,25 @@ function CodeStep({
         {submitLabel}
       </Button>
       <div className="flex items-center justify-between gap-3 text-sm">
-        <button type="button" onClick={onChangePhone} className="font-semibold text-accent-text">
+        <button
+          type="button"
+          onClick={onChangePhone}
+          className="font-semibold text-accent-text"
+        >
           Cambiar celular
         </button>
         {resent ? (
-          <span className="text-right text-xs text-fg-3">Ya usaste tu reenvío</span>
+          <span className="text-right text-xs text-fg-3">
+            Ya usaste tu reenvío
+          </span>
         ) : wait > 0 ? (
           <span className="text-fg-3">Reenviar en {wait} s</span>
         ) : (
-          <button type="button" onClick={resend} className="font-semibold text-accent-text">
+          <button
+            type="button"
+            onClick={resend}
+            className="font-semibold text-accent-text"
+          >
             Reenviar código (1 vez)
           </button>
         )}
@@ -476,7 +583,10 @@ export function ResetPasswordPage() {
   const [saving, setSaving] = useState(false);
 
   const sendCode = async () => {
-    await api<unknown>('/public/auth/password/code', { method: 'POST', body: { phone } });
+    await api<unknown>('/public/auth/password/code', {
+      method: 'POST',
+      body: { phone },
+    });
   };
 
   async function onSubmit(event: FormEvent) {
@@ -523,7 +633,7 @@ export function ResetPasswordPage() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            hint="Mínimo 8 caracteres"
+            hint="Mínimo 8 caracteres, con letras y números."
           />
         </CodeStep>
       </AuthLayout>
@@ -531,7 +641,10 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout title="Recupera tu contraseña" subtitle="Te enviaremos un código por SMS al celular de tu cuenta.">
+    <AuthLayout
+      title="Recupera tu contraseña"
+      subtitle="Te enviaremos un código por SMS al celular de tu cuenta."
+    >
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
         <Field
@@ -548,7 +661,10 @@ export function ResetPasswordPage() {
         </Button>
         <p className="text-center text-sm text-fg-2">
           ¿La recordaste?{' '}
-          <Link to={accountPath('ingresar', next)} className="font-semibold text-accent-text">
+          <Link
+            to={accountPath('ingresar', next)}
+            className="font-semibold text-accent-text"
+          >
             Ingresa
           </Link>
         </p>

@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { vi } from 'vitest';
+import { TEST_JPEG } from '../../test/support/image-fixtures.js';
 import {
   createPrismaMock,
   PrismaMock,
@@ -9,7 +10,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { FileStorage } from '../storage/file-storage.js';
 import { CouponImagesService } from './coupon-images.service.js';
 
-const JPG = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
+const JPG = TEST_JPEG;
 
 describe('CouponImagesService', () => {
   let prisma: PrismaMock;

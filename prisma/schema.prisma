@@ -131,6 +131,11 @@ model User {
   bannedReason       String?
   /// Super admin que la bloqueó (sin llave foránea: el dato sobrevive si se borra esa cuenta).
   bannedById         String?
+  /// MFA (D16, solo SUPER_ADMIN): true una vez confirmado el primer código; false mientras
+  /// hay un secreto pendiente de /auth/mfa/setup sin confirmar.
+  mfaEnabled         Boolean   @default(false)
+  /// Secreto TOTP cifrado (AES-256-GCM con MFA_ENCRYPTION_KEY); nunca en texto plano en la BD.
+  mfaSecretEnc       String?   @map("mfa_secret_enc")
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -142,6 +147,8 @@ model User {
   cancelledReservations Reservation[]      @relation("ReservationCancelledBy")
   refunds               Refund[]
   slotHolds             SlotHold[]
+  refreshTokens         RefreshToken[]
+  mfaRecoveryCodes      MfaRecoveryCode[]
 
   /// El celular no se repite entre jugadores (sí puede coincidir con el de un negocio).
   @@unique([role, phone])
@@ -825,6 +832,38 @@ model OtpCode {
   @@index([phone, createdAt])
   @@index([ipHash, createdAt])
   @@map("otp_codes")
+}
+
+/// Token opaco de renovación (D13): el access token dura poco (ver JWT_EXPIRES_IN)
+/// y este token, de un solo uso, permite obtener uno nuevo sin volver a pedir
+/// contraseña. Rotación: cada uso borra la fila y crea una nueva. El logout y el
+/// bloqueo de una cuenta borran sus filas, así los tokens ya repartidos dejan de
+/// servir para renovar (aunque el access token vigente siga unos minutos más).
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 del token real: si se filtra la BD, no sirve para renovar sesiones.
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+/// Código de recuperación de MFA (D16): se muestran 8 una sola vez al confirmar MFA, de un
+/// solo uso cada uno, para entrar si el super admin pierde el celular con el authenticator.
+model MfaRecoveryCode {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 del código real: si se filtra la BD, no sirve para entrar.
+  codeHash  String   @unique @map("code_hash")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("mfa_recovery_codes")
 }
 
 /// De dónde viene un evento de auditoría: lo que hace el super admin en el panel o un evento de

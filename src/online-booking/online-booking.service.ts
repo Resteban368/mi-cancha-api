@@ -509,7 +509,11 @@ function bookableSports(business: PublicBusiness): Sport[] {
 
 const DIRECTORY_PAGE_SIZE = 12;
 
-/** Rutas fijas de la web de reservas: ningún negocio puede usarlas como link. */
+/**
+ * Rutas fijas de la web de reservas (ningún negocio puede usarlas como link) más
+ * algunas palabras de marca y soporte, para que nadie registre un negocio con
+ * ese slug y use /reservar/<slug> para hacerse pasar por Mi Cancha.
+ */
 export const RESERVED_SLUGS = [
   'ingresar',
   'registro',
@@ -521,6 +525,11 @@ export const RESERVED_SLUGS = [
   'mis-sedes',
   'cupones',
   'politica-de-datos',
+  'admin',
+  'soporte',
+  'ayuda',
+  'mi-cancha',
+  'micancha',
 ];
 
 /** Sedes con reservas activas y al menos una cancha reservable, con los filtros pedidos. */

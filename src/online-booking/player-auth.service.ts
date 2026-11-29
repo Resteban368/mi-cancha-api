@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import type { AuthPayload } from '../common/auth/auth-payload.js';
 import { assertNotBanned } from '../common/auth/banned-users.service.js';
+import { RefreshTokenService } from '../common/auth/refresh-token.service.js';
 import {
   normalizeDocument,
   normalizePhone,
@@ -43,6 +44,7 @@ export class PlayerAuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly otp: OtpService,
+    private readonly refreshTokens: RefreshTokenService,
   ) {}
 
   /** Registro, paso 1: si el celular está libre, le envía el código por SMS. */
@@ -104,6 +106,8 @@ export class PlayerAuthService {
         phoneVerifiedAt: user.phoneVerifiedAt ?? new Date(),
       },
     });
+    // Cierra cualquier sesión abierta antes de la recuperación.
+    await this.refreshTokens.revokeAllForUser(user.id);
     return this.session(updated);
   }
 
@@ -163,6 +167,8 @@ export class PlayerAuthService {
         mustChangePassword: false,
       },
     });
+    // Cambiar la contraseña cierra las demás sesiones: ya no pueden renovar su token.
+    await this.refreshTokens.revokeAllForUser(player.id);
     return toPlayerDto(updated);
   }
 
@@ -298,10 +304,11 @@ export class PlayerAuthService {
   private async session(user: User): Promise<PlayerSessionDto> {
     assertNotBanned(user);
     const payload: AuthPayload = { sub: user.id, role: user.role };
-    return {
-      accessToken: await this.jwt.signAsync(payload),
-      player: toPlayerDto(user),
-    };
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwt.signAsync(payload),
+      this.refreshTokens.issue(user.id),
+    ]);
+    return { accessToken, refreshToken, player: toPlayerDto(user) };
   }
 }
 

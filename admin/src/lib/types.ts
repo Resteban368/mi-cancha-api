@@ -6,11 +6,28 @@ export interface AuthUser {
   id: string;
   displayName: string;
   role: UserRole;
+  mfaEnabled: boolean;
 }
 
 export interface AuthResponse {
   accessToken: string;
+  refreshToken: string;
   user: AuthUser;
+}
+
+/** Respuesta de /auth/business/login cuando la cuenta tiene MFA: falta POST /auth/mfa/login. */
+export interface MfaRequiredResponse {
+  mfaRequired: true;
+  mfaToken: string;
+}
+
+export interface MfaSetupResponse {
+  secret: string;
+  qrCodeDataUrl: string;
+}
+
+export interface MfaConfirmResponse {
+  recoveryCodes: string[];
 }
 
 export interface Page<T> {
@@ -22,7 +39,12 @@ export interface Page<T> {
 
 export interface Dashboard {
   clients: { total: number; active: number; newLast30Days: number };
-  users: { total: number; superAdmins: number; businessAdmins: number; players: number };
+  users: {
+    total: number;
+    superAdmins: number;
+    businessAdmins: number;
+    players: number;
+  };
   activeCourts: number;
   reservationsLast30Days: number;
   monthlyRecurringRevenue: number;
@@ -45,8 +67,19 @@ export interface Client {
   /** null en negocios anteriores que aún no la completan. */
   city: CityRef | null;
   createdAt: string;
-  owner: { id: string; fullName: string; email: string | null; phone: string | null };
-  plan: { id: string; name: string; monthlyPrice: number; courtLimit: number; pricedByCourts: boolean } | null;
+  owner: {
+    id: string;
+    fullName: string;
+    email: string | null;
+    phone: string | null;
+  };
+  plan: {
+    id: string;
+    name: string;
+    monthlyPrice: number;
+    courtLimit: number;
+    pricedByCourts: boolean;
+  } | null;
   salesModulePrice: number;
   totalMonthlyPrice: number;
   subscriptionActive: boolean;
@@ -59,7 +92,8 @@ export interface Client {
 }
 
 export type Sport = 'FUTBOL' | 'PADEL' | 'BALONCESTO' | 'VOLEIBOL';
-export type ReservationStatus = 'CONFIRMED' | 'COMPLETED' | 'NO_SHOW' | 'CANCELLED';
+export type ReservationStatus =
+  'CONFIRMED' | 'COMPLETED' | 'NO_SHOW' | 'CANCELLED';
 export type PaymentStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REFUNDED';
 export type PaymentConcept = 'ANTICIPO' | 'SALDO' | 'TOTAL' | 'VENTA';
 
@@ -71,7 +105,8 @@ export type DayOfWeek =
   | 'FRIDAY'
   | 'SATURDAY'
   | 'SUNDAY';
-export type CourtPhotoSlot = 'MAIN' | 'SURFACE' | 'LIGHTING' | 'EXTRA_1' | 'EXTRA_2';
+export type CourtPhotoSlot =
+  'MAIN' | 'SURFACE' | 'LIGHTING' | 'EXTRA_1' | 'EXTRA_2';
 
 export interface CourtSchedule {
   dayOfWeek: DayOfWeek;
@@ -141,7 +176,13 @@ export interface ClientDetail {
     createdAt: string;
   };
   subscription: {
-    plan: { id: string; name: string; monthlyPrice: number; courtLimit: number; pricedByCourts: boolean };
+    plan: {
+      id: string;
+      name: string;
+      monthlyPrice: number;
+      courtLimit: number;
+      pricedByCourts: boolean;
+    };
     salesModulePrice: number;
     totalMonthlyPrice: number;
     since: string;
@@ -153,7 +194,9 @@ export interface ClientDetail {
     trialExpired: boolean;
   } | null;
   /** Módulos adicionales del negocio (los activa el super admin). */
-  modules: { sales: { enabled: boolean; enabledAt: string | null; monthlyPrice: number } };
+  modules: {
+    sales: { enabled: boolean; enabledAt: string | null; monthlyPrice: number };
+  };
   courts: {
     id: string;
     name: string;
@@ -428,8 +471,20 @@ export interface Refund {
   createdAt: string;
   createdBy: string | null;
   reservation: { id: string; courtName: string; start: string; end: string };
-  payment: { id: string; method: string; methodName: string; concept: PaymentConcept; reference: string | null; receivedAt: string };
-  customer: { id: string; name: string; phone: string; documentId: string } | null;
+  payment: {
+    id: string;
+    method: string;
+    methodName: string;
+    concept: PaymentConcept;
+    reference: string | null;
+    receivedAt: string;
+  };
+  customer: {
+    id: string;
+    name: string;
+    phone: string;
+    documentId: string;
+  } | null;
 }
 
 export interface Catalogs {

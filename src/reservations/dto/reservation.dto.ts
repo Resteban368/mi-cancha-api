@@ -1,5 +1,6 @@
 import { SaleDto } from '../../sales/dto/sale.dto.js';
 import { ApiProperty } from '@nestjs/swagger';
+import { NoMarkup } from '../../common/dto/business-name.js';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -121,11 +122,13 @@ export class ReservationPaymentInputDto {
   @IsOptional()
   @IsString()
   @MaxLength(60)
+  @NoMarkup()
   reference?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(300)
+  @NoMarkup()
   note?: string;
 }
 
@@ -185,17 +188,20 @@ export class CreateReservationDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
+  @NoMarkup()
   customerDetail?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(200)
+  @NoMarkup()
   contactNote?: string;
 
   /** @example Torneo */
   @IsOptional()
   @IsString()
   @MaxLength(30)
+  @NoMarkup()
   tag?: string;
 
   @IsOptional()
@@ -240,6 +246,7 @@ export class CancelReservationDto {
   @IsString()
   @MinLength(3)
   @MaxLength(200)
+  @NoMarkup()
   reason: string;
 }
 
