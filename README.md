@@ -43,7 +43,10 @@ Todo corre en un VPS de Hostinger (`179.66.129.62`) con Easypanel, proyecto **`m
 | `negocio` | Nginx con la app Flutter web (repo `mi-cacha-app`) | `negocio.micanchaapp.com` |
 
 - **Despliegue:** Easypanel compila la rama `main` con el `Dockerfile`. Las variables de producción se editan en Easypanel → `api` → Environment y se aplican al darle a **Deploy**. Variables sensibles obligatorias: `DATABASE_URL`, `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY` (par RS256), `OTP_SECRET`, `MFA_ENCRYPTION_KEY` (ver `.env.example` para generarlas).
-- **CORS:** `negocio.micanchaapp.com` (app Flutter Web, servicio `negocio`) llama esta API desde el navegador en un origen distinto al de `api` — hay que incluirlo en `CORS_ORIGINS`, o sus peticiones autenticadas empiezan a fallar. `/admin` y `/reservar` los sirve esta misma API y no lo necesitan.
+- **CORS:** dos orígenes distintos al de `api` llaman esta API desde el navegador y deben estar en `CORS_ORIGINS` (si falta uno, sus peticiones empiezan a fallar):
+  - `negocio.micanchaapp.com` (app Flutter Web, servicio `negocio`).
+  - `micanchaapp.com` y `www.micanchaapp.com`: la landing (proyecto `landing/`, servida por este mismo servicio `api` pero como build estático aparte) llama al registro y a los catálogos (departamentos, ciudades, precios) en `app.micanchaapp.com` — otro origen aunque sea el mismo contenedor.
+  `/admin` y `/reservar` los sirve esta misma API en el mismo origen y no lo necesitan.
 - **Migraciones:** **no** corren en el build. Aplícalas antes de hacer push de código que las necesite (si borras columnas: primero el push, luego la migración):
 
 ```bash

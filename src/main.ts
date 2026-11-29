@@ -30,7 +30,10 @@ async function bootstrap() {
               ],
               fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
               imgSrc: ["'self'", 'data:', 'https:'],
-              connectSrc: ["'self'"],
+              // La landing (micanchaapp.com / www.micanchaapp.com) es un sitio
+              // estático aparte que llama a la API en app.micanchaapp.com (otro
+              // origen) para el registro: departamentos, ciudades y precios.
+              connectSrc: ["'self'", 'https://app.micanchaapp.com'],
               objectSrc: ["'none'"],
               baseUri: ["'self'"],
               // Bloquea clickjacking (V07): nadie puede incrustar el panel o
