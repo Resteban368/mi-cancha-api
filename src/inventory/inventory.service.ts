@@ -3,14 +3,21 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BusinessesService } from '../businesses/businesses.service.js';
 import { Page, pageArgs } from '../common/dto/page.dto.js';
+import { dayRange } from '../common/utils/day-range.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { StockMovementType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isLowStock } from '../sales/sales.service.js';
 import {
   InventoryDto,
+  InventoryValuationCategoryDto,
+  InventoryValuationDto,
+  InventoryVariationDto,
+  InventoryVariationItemDto,
+  InventoryVariationQueryDto,
   StockAdjustmentDto,
   StockEntryDto,
   StockMovementDto,
@@ -33,10 +40,15 @@ type MovementRecord = Prisma.StockMovementGetPayload<{
  */
 @Injectable()
 export class InventoryService {
+  private readonly utcOffset: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly businesses: BusinessesService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.utcOffset = config.getOrThrow<string>('APP_UTC_OFFSET');
+  }
 
   async overview(ownerId: string): Promise<InventoryDto> {
     const businessId = await this.businesses.requireSalesModule(ownerId);
@@ -84,9 +96,20 @@ export class InventoryService {
       throw new NotFoundException('El proveedor no existe');
     }
     const movement = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.product.findUniqueOrThrow({
+        where: { id: product.id },
+        select: { stock: true, avgCost: true },
+      });
+      const newStock = current.stock + dto.quantity;
+      // Costo promedio ponderado: pondera el costo que ya había (si lo hay)
+      // por las unidades que quedaban, con el costo y las unidades que entran.
+      const priorCost = current.avgCost ? Number(current.avgCost) : 0;
+      const newAvgCost = round2(
+        (current.stock * priorCost + dto.quantity * dto.unitCost) / newStock,
+      );
       const updated = await tx.product.update({
         where: { id: product.id },
-        data: { stock: { increment: dto.quantity }, trackStock: true },
+        data: { stock: newStock, avgCost: newAvgCost, trackStock: true },
         select: { stock: true },
       });
       return tx.stockMovement.create({
@@ -148,6 +171,149 @@ export class InventoryService {
     return toMovementDto(movement);
   }
 
+  /** Reporte de variación de existencias por producto en un rango de fechas. */
+  async variation(
+    ownerId: string,
+    query: InventoryVariationQueryDto,
+  ): Promise<InventoryVariationDto> {
+    const businessId = await this.businesses.requireSalesModule(ownerId);
+    const from = dayRange(query.from, this.utcOffset).from;
+    const to = dayRange(query.to, this.utcOffset).to;
+    const products = await this.prisma.product.findMany({
+      where: {
+        businessId,
+        trackStock: true,
+        ...(query.productId ? { id: query.productId } : {}),
+      },
+      select: { id: true, name: true, category: true, stock: true },
+      orderBy: { name: 'asc' },
+    });
+    if (products.length === 0) {
+      return { from: query.from, to: query.to, items: [] };
+    }
+    const productIds = products.map((p) => p.id);
+    const [afterRange, inRange] = await Promise.all([
+      this.prisma.stockMovement.groupBy({
+        by: ['productId'],
+        where: {
+          businessId,
+          productId: { in: productIds },
+          createdAt: { gte: to },
+        },
+        _sum: { quantity: true },
+      }),
+      this.prisma.stockMovement.groupBy({
+        by: ['productId', 'type'],
+        where: {
+          businessId,
+          productId: { in: productIds },
+          createdAt: { gte: from, lt: to },
+        },
+        _sum: { quantity: true },
+      }),
+    ]);
+    const afterByProduct = new Map(
+      afterRange.map((r) => [r.productId, r._sum.quantity ?? 0]),
+    );
+    const inRangeByProduct = new Map<
+      string,
+      Partial<Record<StockMovementType, number>>
+    >();
+    for (const row of inRange) {
+      const byType = inRangeByProduct.get(row.productId) ?? {};
+      byType[row.type] = row._sum.quantity ?? 0;
+      inRangeByProduct.set(row.productId, byType);
+    }
+    const items: InventoryVariationItemDto[] = products.map((p) => {
+      const afterQty = afterByProduct.get(p.id) ?? 0;
+      const byType = inRangeByProduct.get(p.id) ?? {};
+      const entries = byType[StockMovementType.ENTRADA] ?? 0;
+      const salesDelta = byType[StockMovementType.VENTA] ?? 0;
+      const adjustments = byType[StockMovementType.AJUSTE] ?? 0;
+      const cancellations = byType[StockMovementType.ANULACION] ?? 0;
+      const inRangeTotal = entries + salesDelta + adjustments + cancellations;
+      const finalStock = p.stock - afterQty;
+      const initialStock = finalStock - inRangeTotal;
+      return {
+        productId: p.id,
+        productName: p.name,
+        category: p.category,
+        initialStock,
+        entries,
+        sales: -salesDelta,
+        adjustments,
+        cancellations,
+        finalStock,
+      };
+    });
+    return { from: query.from, to: query.to, items };
+  }
+
+  /** Valorización del inventario: costo y venta por producto, categoría y total. */
+  async valuation(ownerId: string): Promise<InventoryValuationDto> {
+    const businessId = await this.businesses.requireSalesModule(ownerId);
+    const products = await this.prisma.product.findMany({
+      where: { businessId, trackStock: true, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        stock: true,
+        avgCost: true,
+        price: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+    const byCategory = new Map<
+      string,
+      { costValue: number; saleValue: number; items: typeof products }
+    >();
+    for (const p of products) {
+      const bucket = byCategory.get(p.category) ?? {
+        costValue: 0,
+        saleValue: 0,
+        items: [],
+      };
+      bucket.items.push(p);
+      byCategory.set(p.category, bucket);
+    }
+    const categories: InventoryValuationCategoryDto[] = [];
+    let totalCostValue = 0;
+    let totalSaleValue = 0;
+    for (const [category, bucket] of byCategory) {
+      const items = bucket.items.map((p) => {
+        const avgCost = p.avgCost === null ? null : Number(p.avgCost);
+        const costValue = round2(p.stock * (avgCost ?? 0));
+        const saleValue = round2(p.stock * Number(p.price));
+        return {
+          productId: p.id,
+          productName: p.name,
+          category: p.category,
+          stock: p.stock,
+          avgCost,
+          costValue,
+          price: Number(p.price),
+          saleValue,
+        };
+      });
+      const costValue = round2(items.reduce((s, i) => s + i.costValue, 0));
+      const saleValue = round2(items.reduce((s, i) => s + i.saleValue, 0));
+      categories.push({
+        category: category as InventoryValuationCategoryDto['category'],
+        costValue,
+        saleValue,
+        items,
+      });
+      totalCostValue += costValue;
+      totalSaleValue += saleValue;
+    }
+    return {
+      categories,
+      totalCostValue: round2(totalCostValue),
+      totalSaleValue: round2(totalSaleValue),
+    };
+  }
+
   async movements(
     ownerId: string,
     query: StockMovementsQueryDto,
@@ -203,4 +369,8 @@ function toMovementDto(m: MovementRecord): StockMovementDto {
     createdByName: m.createdByName,
     createdAt: m.createdAt,
   };
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
 }

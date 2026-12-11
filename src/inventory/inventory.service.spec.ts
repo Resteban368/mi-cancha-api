@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   createPrismaMock,
   PrismaMock,
@@ -109,6 +110,7 @@ describe('InventoryService', () => {
       {
         requireSalesModule: vi.fn().mockResolvedValue('biz-1'),
       } as unknown as BusinessesService,
+      { getOrThrow: () => '-05:00' } as unknown as ConfigService,
     );
   });
 
@@ -136,8 +138,12 @@ describe('InventoryService', () => {
     expect(result.items.find((i) => i.id === 'd')?.lowStock).toBe(false);
   });
 
-  it('una entrada suma al stock y activa su control', async () => {
-    prisma.product.update.mockResolvedValue({ stock: 30 });
+  it('una entrada suma al stock, activa su control y fija el costo promedio', async () => {
+    prisma.product.findUniqueOrThrow.mockResolvedValue({
+      stock: 0,
+      avgCost: null,
+    });
+    prisma.product.update.mockResolvedValue({ stock: 24 });
 
     const result = await service.addEntry('owner-1', {
       productId: 'p-agua',
@@ -146,14 +152,36 @@ describe('InventoryService', () => {
     });
 
     expect(prisma.product.update.mock.calls[0][0].data).toEqual({
-      stock: { increment: 24 },
+      stock: 24,
+      avgCost: 1_200,
       trackStock: true,
     });
     expect(result).toMatchObject({
       type: StockMovementType.ENTRADA,
       quantity: 24,
-      stockAfter: 30,
+      stockAfter: 24,
       productName: 'Agua',
+    });
+  });
+
+  it('una segunda entrada pondera el costo promedio con lo que ya había', async () => {
+    // Ya había 10 unidades a 1000 de costo; entran 10 más a 1400.
+    prisma.product.findUniqueOrThrow.mockResolvedValue({
+      stock: 10,
+      avgCost: 1_000,
+    });
+    prisma.product.update.mockResolvedValue({ stock: 20 });
+
+    await service.addEntry('owner-1', {
+      productId: 'p-agua',
+      quantity: 10,
+      unitCost: 1_400,
+    });
+
+    expect(prisma.product.update.mock.calls[0][0].data).toEqual({
+      stock: 20,
+      avgCost: 1_200, // (10*1000 + 10*1400) / 20
+      trackStock: true,
     });
   });
 
@@ -182,5 +210,82 @@ describe('InventoryService', () => {
         reason: 'Conteo',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('variación: calcula stock inicial y final a partir de los movimientos del rango', async () => {
+    prisma.product.findMany.mockResolvedValue([
+      { id: 'p-agua', name: 'Agua', category: 'AGUA', stock: 50 },
+    ]);
+    prisma.stockMovement.groupBy
+      .mockResolvedValueOnce([
+        { productId: 'p-agua', _sum: { quantity: 5 } },
+      ])
+      .mockResolvedValueOnce([
+        {
+          productId: 'p-agua',
+          type: StockMovementType.ENTRADA,
+          _sum: { quantity: 24 },
+        },
+        {
+          productId: 'p-agua',
+          type: StockMovementType.VENTA,
+          _sum: { quantity: -10 },
+        },
+      ]);
+
+    const result = await service.variation('owner-1', {
+      from: '2026-11-01',
+      to: '2026-11-30',
+    });
+
+    expect(result.items).toEqual([
+      {
+        productId: 'p-agua',
+        productName: 'Agua',
+        category: 'AGUA',
+        initialStock: 31,
+        entries: 24,
+        sales: 10,
+        adjustments: 0,
+        cancellations: 0,
+        finalStock: 45,
+      },
+    ]);
+  });
+
+  it('valorización: suma costo y venta por producto, categoría y total', async () => {
+    prisma.product.findMany.mockResolvedValue([
+      {
+        id: 'p-agua',
+        name: 'Agua',
+        category: 'AGUA',
+        stock: 10,
+        avgCost: 1_200,
+        price: 2_500,
+      },
+      {
+        id: 'p-gaseosa',
+        name: 'Gaseosa',
+        category: 'BEBIDA',
+        stock: 5,
+        avgCost: null,
+        price: 3_000,
+      },
+    ]);
+
+    const result = await service.valuation('owner-1');
+
+    expect(result.totalCostValue).toBe(12_000);
+    expect(result.totalSaleValue).toBe(40_000);
+    const agua = result.categories.find((c) => c.category === 'AGUA');
+    expect(agua).toMatchObject({ costValue: 12_000, saleValue: 25_000 });
+    expect(agua?.items[0]).toMatchObject({
+      avgCost: 1_200,
+      costValue: 12_000,
+      saleValue: 25_000,
+    });
+    const bebida = result.categories.find((c) => c.category === 'BEBIDA');
+    expect(bebida).toMatchObject({ costValue: 0, saleValue: 15_000 });
+    expect(bebida?.items[0]).toMatchObject({ avgCost: null, costValue: 0 });
   });
 });

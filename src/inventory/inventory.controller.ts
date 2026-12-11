@@ -7,6 +7,9 @@ import type { Page } from '../common/dto/page.dto.js';
 import { UserRole } from '../generated/prisma/enums.js';
 import {
   InventoryDto,
+  InventoryValuationDto,
+  InventoryVariationDto,
+  InventoryVariationQueryDto,
   StockAdjustmentDto,
   StockEntryDto,
   StockMovementDto,
@@ -45,6 +48,25 @@ export class InventoryController {
     @Body() dto: StockAdjustmentDto,
   ): Promise<StockMovementDto> {
     return this.inventoryService.adjust(user.sub, dto);
+  }
+
+  @Get('variation')
+  @ApiOperation({
+    summary: 'Variación de existencias por producto en un rango de fechas',
+  })
+  variation(
+    @CurrentUser() user: AuthPayload,
+    @Query() query: InventoryVariationQueryDto,
+  ): Promise<InventoryVariationDto> {
+    return this.inventoryService.variation(user.sub, query);
+  }
+
+  @Get('valuation')
+  @ApiOperation({
+    summary: 'Valorización del inventario: costo y venta por producto',
+  })
+  valuation(@CurrentUser() user: AuthPayload): Promise<InventoryValuationDto> {
+    return this.inventoryService.valuation(user.sub);
   }
 
   @Get('movements')

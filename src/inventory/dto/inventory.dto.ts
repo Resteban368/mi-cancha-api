@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsISO8601,
   IsInt,
   IsNumber,
   IsOptional,
@@ -32,12 +33,11 @@ export class StockEntryDto {
   @Max(MAX_STOCK)
   quantity: number;
 
-  /** Costo por unidad (opcional). @example 3200 */
-  @IsOptional()
+  /** Costo por unidad: recalcula el costo promedio ponderado del producto. @example 3200 */
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(100_000_000)
-  unitCost?: number;
+  unitCost: number;
 
   @IsOptional()
   @IsUUID()
@@ -112,4 +112,75 @@ export class StockMovementDto {
   note: string | null;
   createdByName: string | null;
   createdAt: Date;
+}
+
+export class InventoryVariationQueryDto {
+  /** Inicio del rango (incluido). @example 2026-11-01 */
+  @IsISO8601()
+  from: string;
+
+  /** Fin del rango (incluido). @example 2026-11-30 */
+  @IsISO8601()
+  to: string;
+
+  @IsOptional()
+  @IsUUID()
+  productId?: string;
+}
+
+export class InventoryVariationItemDto {
+  productId: string;
+  productName: string;
+  @ApiProperty({ enum: ProductCategory })
+  category: ProductCategory;
+  /** Existencias justo antes del inicio del rango. */
+  initialStock: number;
+  /** Unidades que entraron (compras) en el rango. */
+  entries: number;
+  /** Unidades vendidas en el rango (siempre positivo). */
+  sales: number;
+  /** Ajustes por conteo físico en el rango (positivo o negativo). */
+  adjustments: number;
+  /** Unidades devueltas al stock por anulación de ventas. */
+  cancellations: number;
+  /** Existencias al final del rango. */
+  finalStock: number;
+}
+
+export class InventoryVariationDto {
+  from: string;
+  to: string;
+  @ApiProperty({ type: [InventoryVariationItemDto] })
+  items: InventoryVariationItemDto[];
+}
+
+export class InventoryValuationItemDto {
+  productId: string;
+  productName: string;
+  @ApiProperty({ enum: ProductCategory })
+  category: ProductCategory;
+  stock: number;
+  /** Costo promedio ponderado por unidad (null = sin entradas registradas). */
+  avgCost: number | null;
+  /** stock × avgCost (0 sin costo registrado). */
+  costValue: number;
+  price: number;
+  /** stock × price. */
+  saleValue: number;
+}
+
+export class InventoryValuationCategoryDto {
+  @ApiProperty({ enum: ProductCategory })
+  category: ProductCategory;
+  costValue: number;
+  saleValue: number;
+  @ApiProperty({ type: [InventoryValuationItemDto] })
+  items: InventoryValuationItemDto[];
+}
+
+export class InventoryValuationDto {
+  @ApiProperty({ type: [InventoryValuationCategoryDto] })
+  categories: InventoryValuationCategoryDto[];
+  totalCostValue: number;
+  totalSaleValue: number;
 }

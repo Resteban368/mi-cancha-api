@@ -526,6 +526,9 @@ model Product {
   stock      Int             @default(0)
   /// Alerta de stock bajo cuando stock <= minStock (null = sin alerta).
   minStock   Int?
+  /// Costo promedio ponderado por unidad (solo cuenta si trackStock). Se
+  /// recalcula en cada entrada de mercancía; null = sin entradas todavía.
+  avgCost    Decimal?        @db.Decimal(12, 2)
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
 
