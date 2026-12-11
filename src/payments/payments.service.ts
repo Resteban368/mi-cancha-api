@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { BusinessesService } from '../businesses/businesses.service.js';
+import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PaymentStatus, SaleStatus } from '../generated/prisma/enums.js';
@@ -33,6 +34,7 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly businesses: BusinessesService,
     private readonly catalogs: CatalogsService,
+    private readonly cashRegisters: CashRegistersService,
   ) {}
 
   async findAll(
@@ -142,6 +144,10 @@ export class PaymentsService {
     const method = await this.catalogs.resolvePaymentMethod(dto.method);
     // La referencia es opcional: se guarda si el método la pide y la envían.
     const reference = dto.reference?.trim() || null;
+    const registerId = await this.cashRegisters.resolveActiveRegisterId(
+      businessId,
+      dto.registerId,
+    );
 
     const payment = await this.prisma.$transaction(async (tx) => {
       const created = await tx.payment.create({
@@ -156,6 +162,7 @@ export class PaymentsService {
           note: dto.note,
           status: PaymentStatus.APPROVED,
           registeredByBusiness: true,
+          registerId,
         },
         include: paymentInclude,
       });

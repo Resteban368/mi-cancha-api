@@ -49,6 +49,7 @@ trigger de la base a partir del nombre al crear el negocio (nunca queda nulo)."
     Boolean onlineBookingEnabled "Si el link público acepta reservas de jugadores."
     Boolean salesModuleEnabled "Módulo de Ventas (productos, consumos, ventas sueltas y caja). Lo activa el super admin."
     DateTime salesModuleEnabledAt "opcional"
+    CashMode cashMode "Caja compartida (clásica, sin cajeros) o varias cajas con cajero y PIN propio."
     String cityId FK "opcional · Ciudad (municipio de Colombia); de ella sale el departamento. Obligatoria al crear el negocio
 (los anteriores a este campo quedan en null hasta que la completen)."
     DateTime createdAt
@@ -203,6 +204,8 @@ llegaron por la web y aún no la registran (el negocio siempre la pide)."
     String rejectionReason "opcional"
     Boolean registeredByBusiness
     String saleId FK, UK "opcional · Venta suelta que se pagó con este pago (concepto VENTA)."
+    String registerId FK "opcional · En negocios con varias cajas: cuál la cobró (para el cierre de ese cajero).
+Null en pagos en línea del jugador o si el negocio usa la caja clásica."
     DateTime receivedAt
     DateTime updatedAt
   }
@@ -216,6 +219,8 @@ llegaron por la web y aún no la registran (el negocio siempre la pide)."
     Boolean trackStock "Con el módulo de Inventario: si se controlan sus existencias."
     Int stock "Unidades disponibles (solo cuenta si trackStock)."
     Int minStock "opcional · Alerta de stock bajo cuando stock <= minStock (null = sin alerta)."
+    Decimal avgCost "opcional · Costo promedio ponderado por unidad (solo cuenta si trackStock). Se
+recalcula en cada entrada de mercancía; null = sin entradas todavía."
     DateTime createdAt
     DateTime updatedAt
   }
@@ -265,6 +270,73 @@ llegaron por la web y aún no la registran (el negocio siempre la pide)."
     CashMovementType type
     Decimal amount
     String reason "Por qué (p. ej. 'Consignación Bancolombia', 'Monedas para cambio')."
+    String createdById "opcional"
+    String createdByName "opcional"
+    DateTime createdAt
+    DateTime voidedAt "opcional"
+    String voidReason "opcional"
+  }
+  Employee {
+    String id PK
+    String businessId FK
+    String name
+    String documentId "Cédula: para identificarlo en los reportes (no es secreta)."
+    String pinHash "PIN hasheado (bcrypt), nunca en texto plano."
+    Boolean isActive
+    DateTime createdAt
+    DateTime updatedAt
+  }
+  CashRegister {
+    String id PK
+    String businessId FK
+    String name
+    Boolean isActive
+    DateTime createdAt
+  }
+  CashRegisterSession {
+    String id PK
+    String businessId FK
+    String registerId FK
+    DateTime openedAt
+    DateTime closedAt "opcional"
+  }
+  CashShift {
+    String id PK
+    String sessionId FK
+    String employeeId FK
+    Decimal openingCash "Efectivo con que arranca: lo que contó el turno anterior al entregar, o
+la base inicial si es el primer turno de la caja."
+    DateTime openedAt
+    DateTime closedAt "opcional"
+    CashShiftCloseType closeType "opcional"
+    Decimal expectedCash "opcional · Base + cobros en efectivo del turno + ingresos − pagos en efectivo − retiros."
+    Decimal countedCash "opcional · Efectivo contado al cerrar (o entregar) el turno."
+    Decimal difference "opcional · countedCash - expectedCash (negativo = faltante)."
+    String note "opcional"
+    Json summary "opcional · Cobrado del turno por método de pago al cerrarlo: [{ code, name, count, amount }]."
+  }
+  CashShiftExpense {
+    String id PK
+    String businessId FK
+    String shiftId FK
+    String supplierId FK "opcional"
+    String supplierName
+    Decimal amount
+    String methodId FK
+    String concept
+    String createdById "opcional"
+    String createdByName "opcional"
+    DateTime createdAt
+    DateTime voidedAt "opcional"
+    String voidReason "opcional"
+  }
+  CashShiftMovement {
+    String id PK
+    String businessId FK
+    String shiftId FK
+    CashMovementType type
+    Decimal amount
+    String reason
     String createdById "opcional"
     String createdByName "opcional"
     DateTime createdAt
@@ -540,6 +612,7 @@ como sin plan activo (solo consulta) hasta que se le asigne uno."
   Reservation |o--o{ Payment : "payments"
   PaymentMethod ||--o{ Payment : "payments"
   Sale |o--o| Payment : "payment"
+  CashRegister |o--o{ Payment : "payments"
   Business ||--o{ Product : "products"
   Business ||--o{ Sale : "sales"
   Reservation |o--o{ Sale : "sales"
@@ -548,6 +621,18 @@ como sin plan activo (solo consulta) hasta que se le asigne uno."
   Business ||--o{ CashSession : "cashSessions"
   Business ||--o{ CashMovement : "cashMovements"
   CashSession ||--o{ CashMovement : "movements"
+  Business ||--o{ Employee : "employees"
+  Business ||--o{ CashRegister : "cashRegisters"
+  Business ||--o{ CashRegisterSession : "cashRegisterSessions"
+  CashRegister ||--o{ CashRegisterSession : "sessions"
+  CashRegisterSession ||--o{ CashShift : "shifts"
+  Employee ||--o{ CashShift : "shifts"
+  Business ||--o{ CashShiftExpense : "cashShiftExpenses"
+  CashShift ||--o{ CashShiftExpense : "expenses"
+  Supplier |o--o{ CashShiftExpense : "cashShiftExpenses"
+  PaymentMethod ||--o{ CashShiftExpense : "cashShiftExpenses"
+  Business ||--o{ CashShiftMovement : "cashShiftMovements"
+  CashShift ||--o{ CashShiftMovement : "movements"
   Business ||--o{ StockMovement : "stockMovements"
   Product ||--o{ StockMovement : "stockMovements"
   Supplier |o--o{ StockMovement : "stockMovements"
@@ -621,6 +706,11 @@ La sede deportiva de un cliente. Cada administrador de negocio tiene exactamente
 - **StockMovement**: Tiene cero o muchos StockMovement (campo stockMovements). Cada StockMovement apunta a este Business.
 - **Coupon**: Tiene cero o muchos Coupon (campo coupons). Cada Coupon apunta a este Business.
 - **CouponPayment**: Tiene cero o muchos CouponPayment (campo couponPayments). Cada CouponPayment apunta a este Business.
+- **Employee**: Tiene cero o muchos Employee (campo employees). Cada Employee apunta a este Business.
+- **CashRegister**: Tiene cero o muchos CashRegister (campo cashRegisters). Cada CashRegister apunta a este Business.
+- **CashRegisterSession**: Tiene cero o muchos CashRegisterSession (campo cashRegisterSessions). Cada CashRegisterSession apunta a este Business.
+- **CashShiftExpense**: Tiene cero o muchos CashShiftExpense (campo cashShiftExpenses). Cada CashShiftExpense apunta a este Business.
+- **CashShiftMovement**: Tiene cero o muchos CashShiftMovement (campo cashShiftMovements). Cada CashShiftMovement apunta a este Business.
 
 ### Department
 
@@ -740,6 +830,7 @@ quedan pendientes hasta que el negocio los aprueba o rechaza.
 - **Reservation**: Puede pertenecer a un Reservation mediante reservationId; un Reservation puede tener varios Payment. Si se borra el Reservation, el Payment se conserva sin Reservation.
 - **PaymentMethod**: Pertenece siempre a un PaymentMethod mediante methodId; un PaymentMethod puede tener varios Payment. No se puede borrar un PaymentMethod mientras tenga Payment.
 - **Sale**: Puede pertenecer a un Sale mediante saleId; un Sale tiene como máximo un Payment. Si se borra el Sale, el Payment se conserva sin Sale.
+- **CashRegister**: Puede pertenecer a un CashRegister mediante registerId; un CashRegister puede tener varios Payment. Si se borra el CashRegister, el Payment se conserva sin CashRegister.
 - **Refund**: Puede tener un Refund (campo refund); la llave foránea está en Refund.
 
 ### Product
@@ -785,6 +876,64 @@ al efectivo esperado. Se anula (no se borra) mientras la caja está abierta.
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios CashMovement. Si se borra el Business, se borran también sus CashMovement.
 - **CashSession**: Pertenece siempre a un CashSession mediante sessionId; un CashSession puede tener varios CashMovement. Si se borra el CashSession, se borran también sus CashMovement.
 
+### Employee
+
+Cajero: solo para identificar quién abre/cierra una caja con varios cajeros
+(CashMode.MULTIPLE). No es una cuenta de la API: no inicia sesión, no tiene
+rol ni permisos propios — el software lo sigue usando la cuenta del negocio.
+
+- **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios Employee. Si se borra el Business, se borran también sus Employee.
+- **CashShift**: Tiene cero o muchos CashShift (campo shifts). Cada CashShift apunta a este Employee.
+
+### CashRegister
+
+Caja con cajero (CashMode.MULTIPLE): el negocio crea las que necesite
+("Caja 1", "Barra"...). En CashMode.UNICA el negocio sigue con la caja
+clásica (CashSession) y no usa esto.
+
+- **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios CashRegister. Si se borra el Business, se borran también sus CashRegister.
+- **CashRegisterSession**: Tiene cero o muchos CashRegisterSession (campo sessions). Cada CashRegisterSession apunta a este CashRegister.
+- **Payment**: Tiene cero o muchos Payment (campo payments). Cada Payment apunta a este CashRegister.
+
+### CashRegisterSession
+
+Caja abierta de un CashRegister: agrupa los turnos (CashShift) de los
+cajeros que la fueron teniendo hasta que alguien la cierra del todo.
+Solo una abierta por caja (índice único parcial en la migración).
+
+- **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios CashRegisterSession. Si se borra el Business, se borran también sus CashRegisterSession.
+- **CashRegister**: Pertenece siempre a un CashRegister mediante registerId; un CashRegister puede tener varios CashRegisterSession. No se puede borrar un CashRegister mientras tenga CashRegisterSession.
+- **CashShift**: Tiene cero o muchos CashShift (campo shifts). Cada CashShift apunta a este CashRegisterSession.
+
+### CashShift
+
+Turno de un cajero dentro de una caja: desde que la abre o la retoma hasta
+que la entrega (cierre PARCIAL) o la cierra del todo (cierre FINAL). Solo
+uno abierto por caja a la vez (índice único parcial en la migración).
+
+- **CashRegisterSession**: Pertenece siempre a un CashRegisterSession mediante sessionId; un CashRegisterSession puede tener varios CashShift. Si se borra el CashRegisterSession, se borran también sus CashShift.
+- **Employee**: Pertenece siempre a un Employee mediante employeeId; un Employee puede tener varios CashShift. No se puede borrar un Employee mientras tenga CashShift.
+- **CashShiftExpense**: Tiene cero o muchos CashShiftExpense (campo expenses). Cada CashShiftExpense apunta a este CashShift.
+- **CashShiftMovement**: Tiene cero o muchos CashShiftMovement (campo movements). Cada CashShiftMovement apunta a este CashShift.
+
+### CashShiftExpense
+
+Pago a un proveedor durante un turno de caja con cajero (ver CashExpense,
+su equivalente de la caja clásica).
+
+- **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios CashShiftExpense. Si se borra el Business, se borran también sus CashShiftExpense.
+- **CashShift**: Pertenece siempre a un CashShift mediante shiftId; un CashShift puede tener varios CashShiftExpense. Si se borra el CashShift, se borran también sus CashShiftExpense.
+- **Supplier**: Puede pertenecer a un Supplier mediante supplierId; un Supplier puede tener varios CashShiftExpense. Si se borra el Supplier, el CashShiftExpense se conserva sin Supplier.
+- **PaymentMethod**: Pertenece siempre a un PaymentMethod mediante methodId; un PaymentMethod puede tener varios CashShiftExpense. No se puede borrar un PaymentMethod mientras tenga CashShiftExpense.
+
+### CashShiftMovement
+
+Ingreso o retiro manual de efectivo durante un turno de caja con cajero
+(ver CashMovement, su equivalente de la caja clásica).
+
+- **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios CashShiftMovement. Si se borra el Business, se borran también sus CashShiftMovement.
+- **CashShift**: Pertenece siempre a un CashShift mediante shiftId; un CashShift puede tener varios CashShiftMovement. Si se borra el CashShift, se borran también sus CashShiftMovement.
+
 ### StockMovement
 
 Historial de existencias: cada cambio de stock de un producto.
@@ -800,6 +949,7 @@ Proveedor del negocio (bebidas, hielo, aseo…). No se borra: se desactiva.
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios Supplier. Si se borra el Business, se borran también sus Supplier.
 - **CashExpense**: Tiene cero o muchos CashExpense (campo expenses). Cada CashExpense apunta a este Supplier.
 - **StockMovement**: Tiene cero o muchos StockMovement (campo stockMovements). Cada StockMovement apunta a este Supplier.
+- **CashShiftExpense**: Tiene cero o muchos CashShiftExpense (campo cashShiftExpenses). Cada CashShiftExpense apunta a este Supplier.
 
 ### CashExpense
 
@@ -829,6 +979,7 @@ Catálogo editable desde el panel: medios con los que se recibe un pago.
 
 - **Payment**: Tiene cero o muchos Payment (campo payments). Cada Payment apunta a este PaymentMethod.
 - **CashExpense**: Tiene cero o muchos CashExpense (campo cashExpenses). Cada CashExpense apunta a este PaymentMethod.
+- **CashShiftExpense**: Tiene cero o muchos CashShiftExpense (campo cashShiftExpenses). Cada CashShiftExpense apunta a este PaymentMethod.
 
 ### Plan
 
@@ -956,7 +1107,9 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 | `ProductCategory` | `AGUA`, `BEBIDA`, `HIDRATANTE`, `CERVEZA`, `SNACK`, `COMIDA`, `ALQUILER`, `OTRO` |
 | `SaleStatus` | `ACTIVE`, `VOIDED` |
 | `PaymentStatus` | `PENDING`, `APPROVED`, `REJECTED`, `REFUNDED` |
+| `CashMode` | `UNICA`, `MULTIPLE` |
 | `CashMovementType` | `INGRESO`, `RETIRO` |
+| `CashShiftCloseType` | `PARCIAL`, `FINAL` |
 | `StockMovementType` | `ENTRADA`, `AJUSTE`, `VENTA`, `ANULACION` |
 | `AuditCategory` | `ADMIN`, `SECURITY` |
 | `NotificationType` | `NEW_RESERVATION`, `ADMIN_BROADCAST` |
@@ -974,6 +1127,8 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 - Customer: (businessId, documentId)
 - Customer: (businessId, userId)
 - Product: (businessId, name)
+- Employee: (businessId, documentId)
+- CashRegister: (businessId, name)
 - Supplier: (businessId, name)
 - CouponCard: (couponId, customerId, cycle)
 - CouponStamp: (couponId, reservationKey)

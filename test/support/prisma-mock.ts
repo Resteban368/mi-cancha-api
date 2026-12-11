@@ -79,6 +79,12 @@ export function createPrismaMock() {
     stockMovement: modelMock(),
     refreshToken: modelMock(),
     mfaRecoveryCode: modelMock(),
+    employee: modelMock(),
+    cashRegister: modelMock(),
+    cashRegisterSession: modelMock(),
+    cashShift: modelMock(),
+    cashShiftExpense: modelMock(),
+    cashShiftMovement: modelMock(),
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   };

@@ -174,6 +174,8 @@ model Business {
   /// Módulo de Ventas (productos, consumos, ventas sueltas y caja). Lo activa el super admin.
   salesModuleEnabled   Boolean   @default(false)
   salesModuleEnabledAt DateTime?
+  /// Caja compartida (clásica, sin cajeros) o varias cajas con cajero y PIN propio.
+  cashMode             CashMode  @default(UNICA)
   /// Ciudad (municipio de Colombia); de ella sale el departamento. Obligatoria al crear el negocio
   /// (los anteriores a este campo quedan en null hasta que la completen).
   cityId               String?
@@ -182,26 +184,39 @@ model Business {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  courts            Court[]
-  customers         Customer[]
-  reservations      Reservation[]
-  payments          Payment[]
-  refunds           Refund[]
-  subscription      Subscription?
-  profileImages     BusinessProfileImage[]
-  slotHolds         SlotHold[]
-  reservationGroups ReservationGroup[]
-  products          Product[]
-  sales             Sale[]
-  cashSessions      CashSession[]
-  suppliers         Supplier[]
-  cashExpenses      CashExpense[]
-  cashMovements     CashMovement[]
-  stockMovements    StockMovement[]
-  coupons           Coupon[]
-  couponPayments    CouponPayment[]
+  courts               Court[]
+  customers            Customer[]
+  reservations         Reservation[]
+  payments             Payment[]
+  refunds              Refund[]
+  subscription         Subscription?
+  profileImages        BusinessProfileImage[]
+  slotHolds            SlotHold[]
+  reservationGroups    ReservationGroup[]
+  products             Product[]
+  sales                Sale[]
+  cashSessions         CashSession[]
+  suppliers            Supplier[]
+  cashExpenses         CashExpense[]
+  cashMovements        CashMovement[]
+  stockMovements       StockMovement[]
+  coupons              Coupon[]
+  couponPayments       CouponPayment[]
+  employees            Employee[]
+  cashRegisters        CashRegister[]
+  cashRegisterSessions CashRegisterSession[]
+  cashShiftExpenses    CashShiftExpense[]
+  cashShiftMovements   CashShiftMovement[]
 
   @@index([cityId])
+}
+
+/// Modo de caja del módulo de Ventas: ver CashRegister y CashShift.
+enum CashMode {
+  /// Caja clásica única y compartida, sin cajeros ni PIN (como hoy).
+  UNICA
+  /// Una o varias cajas con cajero asignado por PIN, cada una con su propio turno.
+  MULTIPLE
 }
 
 /// Departamento de Colombia (DIVIPOLA del DANE; 32 más Bogotá D.C.). Catálogo fijo cargado por migración.
@@ -500,6 +515,10 @@ model Payment {
   /// Venta suelta que se pagó con este pago (concepto VENTA).
   saleId               String?        @unique
   sale                 Sale?          @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  /// En negocios con varias cajas: cuál la cobró (para el cierre de ese cajero).
+  /// Null en pagos en línea del jugador o si el negocio usa la caja clásica.
+  registerId           String?
+  register             CashRegister?  @relation(fields: [registerId], references: [id], onDelete: SetNull)
   receivedAt           DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
 
@@ -641,6 +660,145 @@ model CashMovement {
   @@index([sessionId])
 }
 
+/// Cajero: solo para identificar quién abre/cierra una caja con varios cajeros
+/// (CashMode.MULTIPLE). No es una cuenta de la API: no inicia sesión, no tiene
+/// rol ni permisos propios — el software lo sigue usando la cuenta del negocio.
+model Employee {
+  id         String   @id @default(uuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  /// Cédula: para identificarlo en los reportes (no es secreta).
+  documentId String
+  /// PIN hasheado (bcrypt), nunca en texto plano.
+  pinHash    String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  shifts CashShift[]
+
+  @@unique([businessId, documentId])
+}
+
+/// Caja con cajero (CashMode.MULTIPLE): el negocio crea las que necesite
+/// ("Caja 1", "Barra"...). En CashMode.UNICA el negocio sigue con la caja
+/// clásica (CashSession) y no usa esto.
+model CashRegister {
+  id         String   @id @default(uuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  sessions CashRegisterSession[]
+  payments Payment[]
+
+  @@unique([businessId, name])
+}
+
+/// Caja abierta de un CashRegister: agrupa los turnos (CashShift) de los
+/// cajeros que la fueron teniendo hasta que alguien la cierra del todo.
+/// Solo una abierta por caja (índice único parcial en la migración).
+model CashRegisterSession {
+  id         String       @id @default(uuid())
+  businessId String
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  registerId String
+  register   CashRegister @relation(fields: [registerId], references: [id], onDelete: Restrict)
+  openedAt   DateTime     @default(now())
+  closedAt   DateTime?
+
+  shifts CashShift[]
+
+  @@index([businessId, openedAt])
+  @@index([registerId])
+}
+
+/// Qué tipo de cierre hizo un cajero al terminar su turno.
+enum CashShiftCloseType {
+  /// Entrega la caja a otro cajero: ella sigue abierta.
+  PARCIAL
+  /// Cierra la caja del todo (nadie la retoma después).
+  FINAL
+}
+
+/// Turno de un cajero dentro de una caja: desde que la abre o la retoma hasta
+/// que la entrega (cierre PARCIAL) o la cierra del todo (cierre FINAL). Solo
+/// uno abierto por caja a la vez (índice único parcial en la migración).
+model CashShift {
+  id           String              @id @default(uuid())
+  sessionId    String
+  session      CashRegisterSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  employeeId   String
+  employee     Employee            @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  /// Efectivo con que arranca: lo que contó el turno anterior al entregar, o
+  /// la base inicial si es el primer turno de la caja.
+  openingCash  Decimal             @db.Decimal(12, 2)
+  openedAt     DateTime            @default(now())
+  closedAt     DateTime?
+  closeType    CashShiftCloseType?
+  /// Base + cobros en efectivo del turno + ingresos − pagos en efectivo − retiros.
+  expectedCash Decimal?            @db.Decimal(12, 2)
+  /// Efectivo contado al cerrar (o entregar) el turno.
+  countedCash  Decimal?            @db.Decimal(12, 2)
+  /// countedCash - expectedCash (negativo = faltante).
+  difference   Decimal?            @db.Decimal(12, 2)
+  note         String?
+  /// Cobrado del turno por método de pago al cerrarlo: [{ code, name, count, amount }].
+  summary      Json?
+
+  expenses  CashShiftExpense[]
+  movements CashShiftMovement[]
+
+  @@index([sessionId, openedAt])
+}
+
+/// Pago a un proveedor durante un turno de caja con cajero (ver CashExpense,
+/// su equivalente de la caja clásica).
+model CashShiftExpense {
+  id            String        @id @default(uuid())
+  businessId    String
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  shiftId       String
+  shift         CashShift     @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  supplierId    String?
+  supplier      Supplier?     @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierName  String
+  amount        Decimal       @db.Decimal(12, 2)
+  methodId      String
+  method        PaymentMethod @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  concept       String
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime      @default(now())
+  voidedAt      DateTime?
+  voidReason    String?
+
+  @@index([shiftId])
+}
+
+/// Ingreso o retiro manual de efectivo durante un turno de caja con cajero
+/// (ver CashMovement, su equivalente de la caja clásica).
+model CashShiftMovement {
+  id            String           @id @default(uuid())
+  businessId    String
+  business      Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  shiftId       String
+  shift         CashShift        @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  type          CashMovementType
+  amount        Decimal          @db.Decimal(12, 2)
+  reason        String
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime         @default(now())
+  voidedAt      DateTime?
+  voidReason    String?
+
+  @@index([shiftId])
+}
+
 /// Por qué cambió el stock de un producto.
 enum StockMovementType {
   /// Entrada de mercancía (compra a un proveedor).
@@ -693,8 +851,9 @@ model Supplier {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  expenses       CashExpense[]
-  stockMovements StockMovement[]
+  expenses          CashExpense[]
+  stockMovements    StockMovement[]
+  cashShiftExpenses CashShiftExpense[]
 
   @@unique([businessId, name])
 }
@@ -769,8 +928,9 @@ model PaymentMethod {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  payments     Payment[]
-  cashExpenses CashExpense[]
+  payments          Payment[]
+  cashExpenses      CashExpense[]
+  cashShiftExpenses CashShiftExpense[]
 }
 
 /// Plan de suscripción de Mi Cancha (Gratis, Básico, Pro): precio mensual y cuántas canchas permite.

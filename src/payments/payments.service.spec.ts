@@ -5,6 +5,7 @@ import {
   PrismaMock,
 } from '../../test/support/prisma-mock.js';
 import { BusinessesService } from '../businesses/businesses.service.js';
+import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import { PaymentConcept, PaymentStatus } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -49,10 +50,12 @@ describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: PrismaMock;
   const catalogs = { resolvePaymentMethod: vi.fn() };
+  const cashRegisters = { resolveActiveRegisterId: vi.fn() };
 
   beforeEach(async () => {
     prisma = createPrismaMock();
     catalogs.resolvePaymentMethod.mockReset();
+    cashRegisters.resolveActiveRegisterId.mockReset().mockResolvedValue(null);
     const moduleRef = await Test.createTestingModule({
       providers: [
         PaymentsService,
@@ -62,6 +65,7 @@ describe('PaymentsService', () => {
           useValue: { requireBusinessId: vi.fn().mockResolvedValue('biz-1') },
         },
         { provide: CatalogsService, useValue: catalogs },
+        { provide: CashRegistersService, useValue: cashRegisters },
       ],
     }).compile();
     service = moduleRef.get(PaymentsService);

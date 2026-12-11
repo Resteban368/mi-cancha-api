@@ -23,6 +23,8 @@ import { RefundsModule } from './refunds/refunds.module.js';
 import { CouponsModule } from './coupons/coupons.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { CashModule } from './cash/cash.module.js';
+import { CashRegistersModule } from './cash-registers/cash-registers.module.js';
+import { EmployeesModule } from './employees/employees.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -90,6 +92,8 @@ const STATIC_OPTIONS = {
     SalesModule,
     CouponsModule,
     CashModule,
+    CashRegistersModule,
+    EmployeesModule,
     InventoryModule,
     AccountModule,
     CatalogsModule,

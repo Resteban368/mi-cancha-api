@@ -153,6 +153,14 @@ export class SalePaymentInputDto {
   @IsString()
   @MaxLength(60)
   reference?: string;
+
+  /**
+   * Caja (de las varias con cajero) que recibió el pago. Solo hace falta si
+   * el negocio tiene más de una abierta a la vez; con una sola, se detecta sola.
+   */
+  @IsOptional()
+  @IsUUID()
+  registerId?: string;
 }
 
 export class CreateSaleDto {

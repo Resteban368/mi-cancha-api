@@ -10,6 +10,7 @@ import {
   PrismaMock,
 } from '../../test/support/prisma-mock.js';
 import { BusinessesService } from '../businesses/businesses.service.js';
+import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import {
   PaymentConcept,
@@ -67,13 +68,16 @@ describe('SalesService', () => {
     );
   }
   const catalogs = { resolvePaymentMethod: vi.fn() };
+  const cashRegisters = { resolveActiveRegisterId: vi.fn() };
 
   beforeEach(async () => {
     prisma = createPrismaMock();
     catalogs.resolvePaymentMethod.mockReset().mockResolvedValue(cash);
+    cashRegisters.resolveActiveRegisterId.mockReset().mockResolvedValue(null);
     catalog([water, drink]);
     // Caja abierta, salvo que el test diga otra cosa.
     prisma.cashSession.count.mockResolvedValue(1);
+    prisma.cashRegisterSession.count.mockResolvedValue(0);
     prisma.sale.create.mockResolvedValue({ id: 'sale-1' });
     prisma.sale.findUniqueOrThrow.mockImplementation(() => storedSale());
     const moduleRef = await Test.createTestingModule({
@@ -85,6 +89,7 @@ describe('SalesService', () => {
           useValue: { requireSalesModule: vi.fn().mockResolvedValue('biz-1') },
         },
         { provide: CatalogsService, useValue: catalogs },
+        { provide: CashRegistersService, useValue: cashRegisters },
         {
           provide: ConfigService,
           useValue: { getOrThrow: () => '-05:00' },
@@ -115,6 +120,24 @@ describe('SalesService', () => {
         where: { businessId: 'biz-1', closedAt: null },
       });
       expect(prisma.sale.create).not.toHaveBeenCalled();
+    });
+
+    it('con la caja clásica cerrada pero una caja de cajero abierta, sí deja vender', async () => {
+      catalog([water]);
+      prisma.cashSession.count.mockResolvedValue(0);
+      prisma.cashRegisterSession.count.mockResolvedValue(1);
+
+      const sale = await service.createSale(
+        'owner-1',
+        {
+          items: [{ productId: 'p-water', quantity: 1 }],
+          payment: { method: 'EFECTIVO' },
+        },
+        'owner-1',
+      );
+
+      expect(sale).toBeTruthy();
+      expect(prisma.sale.create).toHaveBeenCalled();
     });
 
     it('carga el consumo a la reserva y suma al saldo, sin pago propio', async () => {

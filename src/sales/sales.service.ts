@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BusinessesService } from '../businesses/businesses.service.js';
+import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import { dayRange } from '../common/utils/day-range.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -86,6 +87,7 @@ export class SalesService {
     private readonly prisma: PrismaService,
     private readonly businesses: BusinessesService,
     private readonly catalogs: CatalogsService,
+    private readonly cashRegisters: CashRegistersService,
     config: ConfigService,
   ) {
     this.utcOffset = config.getOrThrow<string>('APP_UTC_OFFSET');
@@ -230,11 +232,15 @@ export class SalesService {
     actorId: string,
   ): Promise<SaleDto> {
     const businessId = await this.businesses.requireSalesModule(ownerId);
-    // Sin caja abierta no se vende: todo lo vendido cae en un turno.
-    const openCash = await this.prisma.cashSession.count({
-      where: { businessId, closedAt: null },
-    });
-    if (openCash === 0) {
+    // Sin caja abierta no se vende: todo lo vendido cae en un turno (la
+    // clásica o, si el negocio usa cajeros, cualquier caja con cajero).
+    const [openCash, openRegister] = await Promise.all([
+      this.prisma.cashSession.count({ where: { businessId, closedAt: null } }),
+      this.prisma.cashRegisterSession.count({
+        where: { businessId, closedAt: null },
+      }),
+    ]);
+    if (openCash === 0 && openRegister === 0) {
       throw new ConflictException({
         statusCode: 409,
         error: 'Conflict',
@@ -286,6 +292,12 @@ export class SalesService {
 
     const method = dto.payment
       ? await this.catalogs.resolvePaymentMethod(dto.payment.method)
+      : null;
+    const registerId = dto.payment
+      ? await this.cashRegisters.resolveActiveRegisterId(
+          businessId,
+          dto.payment.registerId,
+        )
       : null;
     const actor = await this.prisma.user.findUnique({
       where: { id: actorId },
@@ -347,6 +359,7 @@ export class SalesService {
             reference: method.requiresReference ? reference : null,
             status: PaymentStatus.APPROVED,
             registeredByBusiness: true,
+            registerId,
           },
         });
       }
