@@ -35,6 +35,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FileStorage } from '../storage/file-storage.js';
 import {
+  AssignCustomPlanDto,
   ClientDetailDto,
   ClientDto,
   CreateClientDto,
@@ -55,6 +56,7 @@ const planSelect = {
   courtLimit: true,
   pricedByCourts: true,
   courtPrices: true,
+  isCustom: true,
 } satisfies Prisma.PlanSelect;
 
 const clientInclude = {
@@ -446,6 +448,48 @@ export class ClientsService {
       include: clientInclude,
     });
     return toClientDto(updated, await salesModuleListPrice(this.prisma));
+  }
+
+  /**
+   * Plan a medida para un negocio puntual (canchas y precio elegidos a mano,
+   * fuera del catálogo). Si ya tenía uno personalizado, lo actualiza en vez
+   * de crear otro — así no quedan planes de un solo uso huérfanos.
+   */
+  async assignCustomPlan(
+    businessId: string,
+    dto: AssignCustomPlanDto,
+  ): Promise<ClientDto> {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: {
+        name: true,
+        subscription: { select: { plan: { select: { id: true, isCustom: true } } } },
+      },
+    });
+    if (!business) throw new NotFoundException('El cliente no existe');
+
+    let planId: string;
+    if (business.subscription?.plan.isCustom) {
+      const plan = await this.prisma.plan.update({
+        where: { id: business.subscription.plan.id },
+        data: { monthlyPrice: dto.monthlyPrice, courtLimit: dto.courtLimit },
+      });
+      planId = plan.id;
+    } else {
+      const plan = await this.prisma.plan.create({
+        data: {
+          name: `Personalizado: ${business.name} #${businessId.slice(0, 8)}`,
+          monthlyPrice: dto.monthlyPrice,
+          courtLimit: dto.courtLimit,
+          isCustom: true,
+          pricedByCourts: false,
+          benefits: [],
+        },
+      });
+      planId = plan.id;
+    }
+
+    return this.updateSubscription(businessId, { planId });
   }
 
   /** Actualiza datos del negocio, dirección y georreferenciación (lat/lng). */

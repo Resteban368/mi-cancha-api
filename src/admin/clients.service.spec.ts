@@ -224,6 +224,97 @@ describe('ClientsService', () => {
     });
   });
 
+  describe('assignCustomPlan', () => {
+    it('crea un plan a medida la primera vez', async () => {
+      prisma.business.findUnique
+        .mockResolvedValueOnce({ name: 'Canchas del Norte', subscription: null })
+        .mockResolvedValueOnce({
+          id: 'biz-1',
+          subscription: null,
+          _count: { courts: 2 },
+        });
+      prisma.plan.create.mockResolvedValue({ id: 'plan-custom-1' });
+      prisma.plan.findUnique.mockResolvedValue({
+        id: 'plan-custom-1',
+        name: 'Personalizado: Canchas del Norte #biz-1',
+        pricedByCourts: false,
+        monthlyPrice: 350_000,
+        courtLimit: 20,
+      });
+      prisma.business.findUniqueOrThrow.mockResolvedValue(storedClient);
+
+      await service.assignCustomPlan('biz-1', {
+        courtLimit: 20,
+        monthlyPrice: 350_000,
+      });
+
+      expect(prisma.plan.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            isCustom: true,
+            pricedByCourts: false,
+            monthlyPrice: 350_000,
+            courtLimit: 20,
+          }),
+        }),
+      );
+      expect(prisma.plan.update).not.toHaveBeenCalled();
+      expect(prisma.subscription.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ planId: 'plan-custom-1' }),
+        }),
+      );
+    });
+
+    it('si ya tenía uno personalizado, actualiza ese mismo plan en vez de crear otro', async () => {
+      prisma.business.findUnique
+        .mockResolvedValueOnce({
+          name: 'Canchas del Norte',
+          subscription: { plan: { id: 'plan-custom-1', isCustom: true } },
+        })
+        .mockResolvedValueOnce({
+          id: 'biz-1',
+          subscription: {
+            courts: null,
+            plan: { id: 'plan-custom-1', pricedByCourts: false },
+          },
+          _count: { courts: 2 },
+        });
+      prisma.plan.update.mockResolvedValue({ id: 'plan-custom-1' });
+      prisma.plan.findUnique.mockResolvedValue({
+        id: 'plan-custom-1',
+        name: 'Personalizado: Canchas del Norte #biz-1',
+        pricedByCourts: false,
+        monthlyPrice: 400_000,
+        courtLimit: 25,
+      });
+      prisma.business.findUniqueOrThrow.mockResolvedValue(storedClient);
+
+      await service.assignCustomPlan('biz-1', {
+        courtLimit: 25,
+        monthlyPrice: 400_000,
+      });
+
+      expect(prisma.plan.create).not.toHaveBeenCalled();
+      expect(prisma.plan.update).toHaveBeenCalledWith({
+        where: { id: 'plan-custom-1' },
+        data: { monthlyPrice: 400_000, courtLimit: 25 },
+      });
+      expect(prisma.subscription.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ planId: 'plan-custom-1' }),
+        }),
+      );
+    });
+
+    it('lanza 404 si el cliente no existe', async () => {
+      prisma.business.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.assignCustomPlan('biz-x', { courtLimit: 1, monthlyPrice: 0 }),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('findOne', () => {
     const now = new Date('2026-10-14T12:00:00Z');
 

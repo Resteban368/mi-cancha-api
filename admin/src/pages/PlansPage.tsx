@@ -19,6 +19,8 @@ import { useApi } from '../lib/useApi';
 export function PlansPage() {
   const notify = useToast();
   const plans = useApi<Plan[]>('/admin/plans');
+  // Los planes a medida de un negocio puntual no van en el catálogo.
+  const catalogPlans = plans.data?.filter((plan) => !plan.isCustom);
   const billing = useApi<BillingSettings>('/admin/billing-settings');
   const [editingModulePrice, setEditingModulePrice] = useState(false);
   const [editing, setEditing] = useState<Plan | 'new' | null>(null);
@@ -78,13 +80,13 @@ export function PlansPage() {
             <Skeleton key={i} className="h-64" />
           ))}
         </div>
-      ) : plans.data?.length === 0 ? (
+      ) : catalogPlans?.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState title="No hay planes">Crea uno para poder dar de alta clientes.</EmptyState>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {plans.data?.map((plan) => (
+          {catalogPlans?.map((plan) => (
             <article key={plan.id} className="flex flex-col rounded-xl border border-border bg-surface p-5">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="text-lg font-semibold">{plan.name}</h2>

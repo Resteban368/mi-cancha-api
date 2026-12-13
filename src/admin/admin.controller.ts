@@ -71,6 +71,7 @@ import { ReservationsService } from '../reservations/reservations.service.js';
 import { ClientsService } from './clients.service.js';
 import { DashboardService } from './dashboard.service.js';
 import {
+  AssignCustomPlanDto,
   ClientDetailDto,
   ClientDto,
   ClientPageDto,
@@ -484,6 +485,18 @@ export class AdminController {
     @Body() dto: UpdateSubscriptionDto,
   ): Promise<ClientDto> {
     return this.clientsService.updateSubscription(id, dto);
+  }
+
+  @Post('clients/:id/custom-plan')
+  @ApiOperation({
+    summary:
+      'Asignar un plan a medida (canchas y precio elegidos a mano, fuera del catálogo)',
+  })
+  assignCustomPlan(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AssignCustomPlanDto,
+  ): Promise<ClientDto> {
+    return this.clientsService.assignCustomPlan(id, dto);
   }
 
   @Get('users')

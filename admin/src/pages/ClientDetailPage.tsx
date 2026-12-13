@@ -17,6 +17,7 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
+  Input,
   Select,
   Skeleton,
   Switch,
@@ -420,8 +421,15 @@ function SubscriptionCard({
   const notify = useToast();
   const [busy, setBusy] = useState(false);
   const subscription = client.subscription;
+  const isCustom = subscription?.plan.isCustom ?? false;
+  // 'auto' sigue lo que diga la suscripción actual; 'custom'/'catalog' fuerzan
+  // la otra vista (para crear uno nuevo o volver al catálogo).
+  const [mode, setMode] = useState<'auto' | 'custom' | 'catalog'>('auto');
+  const showCustomForm = mode === 'custom' || (mode === 'auto' && isCustom);
 
-  const currentPlan = plans.find((plan) => plan.id === subscription?.plan.id);
+  // Los planes a medida de otros negocios no se ofrecen aquí.
+  const catalogPlans = plans.filter((plan) => !plan.isCustom);
+  const currentPlan = catalogPlans.find((plan) => plan.id === subscription?.plan.id);
 
   async function update(body: { planId?: string; courts?: number; isActive?: boolean }) {
     setBusy(true);
@@ -432,6 +440,24 @@ function SubscriptionCard({
           ? `Plan de ${client.name} actualizado`
           : `${client.name} ${body.isActive ? 'reactivado' : 'suspendido'}`,
       );
+      setMode('auto');
+      onChanged();
+    } catch (e) {
+      notify(errorMessage(e), 'danger');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCustomPlan(courtLimit: number, monthlyPrice: number) {
+    setBusy(true);
+    try {
+      await api(`/admin/clients/${client.id}/custom-plan`, {
+        method: 'POST',
+        body: { courtLimit, monthlyPrice },
+      });
+      notify(`Plan personalizado de ${client.name} actualizado`);
+      setMode('auto');
       onChanged();
     } catch (e) {
       notify(errorMessage(e), 'danger');
@@ -459,20 +485,41 @@ function SubscriptionCard({
     >
       <dl className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
         <Detail label="Plan">
-          <Select
-            aria-label={`Plan de ${client.name}`}
-            className="mt-1 h-9"
-            value={subscription?.plan.id ?? ''}
-            disabled={busy || plans.length === 0}
-            onChange={(e) => update({ planId: e.target.value })}
-          >
-            {!subscription && <option value="">Sin plan</option>}
-            {plans.map((plan) => (
-              <option key={plan.id} value={plan.id}>
-                {plan.pricedByCourts ? `${plan.name} · según canchas` : `${plan.name} · ${formatCop(plan.monthlyPrice)}`}
-              </option>
-            ))}
-          </Select>
+          {showCustomForm ? (
+            <CustomPlanFields
+              key={subscription?.plan.id ?? 'new'}
+              initialCourtLimit={isCustom ? subscription!.plan.courtLimit : 1}
+              initialMonthlyPrice={isCustom ? subscription!.plan.monthlyPrice : 0}
+              busy={busy}
+              onCancel={!isCustom ? () => setMode('auto') : undefined}
+              onSwitchToCatalog={isCustom ? () => setMode('catalog') : undefined}
+              onSave={saveCustomPlan}
+            />
+          ) : (
+            <>
+              <Select
+                aria-label={`Plan de ${client.name}`}
+                className="mt-1 h-9"
+                value={subscription?.plan.id ?? ''}
+                disabled={busy || catalogPlans.length === 0}
+                onChange={(e) => update({ planId: e.target.value })}
+              >
+                {!subscription && <option value="">Sin plan</option>}
+                {catalogPlans.map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.pricedByCourts ? `${plan.name} · según canchas` : `${plan.name} · ${formatCop(plan.monthlyPrice)}`}
+                  </option>
+                ))}
+              </Select>
+              <button
+                type="button"
+                className="mt-1 text-xs text-fg-3 underline underline-offset-2 hover:text-fg-2"
+                onClick={() => setMode('custom')}
+              >
+                Plan personalizado
+              </button>
+            </>
+          )}
         </Detail>
         {subscription?.plan.pricedByCourts && currentPlan && (
           <Detail label="Canchas contratadas">
@@ -532,6 +579,68 @@ function SubscriptionCard({
         </Detail>
       </dl>
     </Card>
+  );
+}
+
+function CustomPlanFields({
+  initialCourtLimit,
+  initialMonthlyPrice,
+  busy,
+  onCancel,
+  onSwitchToCatalog,
+  onSave,
+}: {
+  initialCourtLimit: number;
+  initialMonthlyPrice: number;
+  busy: boolean;
+  /** Solo al crear uno nuevo: para volver al <Select> sin guardar. */
+  onCancel?: () => void;
+  /** Solo si ya es personalizado: para reasignar un plan del catálogo. */
+  onSwitchToCatalog?: () => void;
+  onSave: (courtLimit: number, monthlyPrice: number) => void;
+}) {
+  const [courtLimit, setCourtLimit] = useState(String(initialCourtLimit));
+  const [monthlyPrice, setMonthlyPrice] = useState(String(initialMonthlyPrice));
+
+  return (
+    <div className="mt-1 flex flex-col gap-2">
+      <div className="flex gap-2">
+        <Input
+          aria-label="Canchas contratadas"
+          type="number"
+          min={1}
+          max={500}
+          inputMode="numeric"
+          className="h-9 w-20"
+          value={courtLimit}
+          onChange={(e) => setCourtLimit(e.target.value)}
+        />
+        <Input
+          aria-label="Valor mensual total (COP)"
+          type="number"
+          min={0}
+          step={1000}
+          inputMode="numeric"
+          className="h-9 flex-1"
+          value={monthlyPrice}
+          onChange={(e) => setMonthlyPrice(e.target.value)}
+        />
+        <Button
+          size="sm"
+          disabled={busy || !courtLimit || !monthlyPrice}
+          onClick={() => onSave(Number(courtLimit), Number(monthlyPrice))}
+        >
+          Guardar
+        </Button>
+      </div>
+      <button
+        type="button"
+        className="self-start text-xs text-fg-3 underline underline-offset-2 hover:text-fg-2"
+        onClick={onCancel ?? onSwitchToCatalog}
+      >
+        {onCancel ? 'Cancelar' : 'Cambiar a un plan del catálogo'}
+      </button>
+    </div>
   );
 }
 

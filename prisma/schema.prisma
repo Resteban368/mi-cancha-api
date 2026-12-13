@@ -946,6 +946,9 @@ model Plan {
   courtPrices    Int[]   @default([])
   /// Lista de { title, detail }.
   benefits       Json    @default("[]")
+  /// Plan de un solo negocio (canchas y precio a medida), creado desde su ficha.
+  /// No aparece en el catálogo ni en los selectores de plan existente.
+  isCustom       Boolean @default(false)
 
   subscriptions Subscription[]
 }

@@ -79,6 +79,7 @@ export interface Client {
     monthlyPrice: number;
     courtLimit: number;
     pricedByCourts: boolean;
+    isCustom: boolean;
   } | null;
   salesModulePrice: number;
   totalMonthlyPrice: number;
@@ -182,6 +183,7 @@ export interface ClientDetail {
       monthlyPrice: number;
       courtLimit: number;
       pricedByCourts: boolean;
+      isCustom: boolean;
     };
     salesModulePrice: number;
     totalMonthlyPrice: number;
@@ -265,6 +267,8 @@ export interface Plan {
   courtLimit: number;
   /** El precio depende de las canchas contratadas; ver courtPrices. */
   pricedByCourts: boolean;
+  /** Plan a medida de un solo negocio: no sale en el catálogo ni en los selectores. */
+  isCustom: boolean;
   courtPrices: { courts: number; monthlyPrice: number }[];
   benefits: PlanBenefit[];
   subscriptions: number;

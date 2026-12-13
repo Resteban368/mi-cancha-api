@@ -174,6 +174,7 @@ export class ClientDto {
     monthlyPrice: number;
     courtLimit: number;
     pricedByCourts: boolean;
+    isCustom: boolean;
   } | null;
   /** Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra. */
   salesModulePrice: number;
@@ -277,6 +278,7 @@ export class ClientSubscriptionDto {
     monthlyPrice: number;
     courtLimit: number;
     pricedByCourts: boolean;
+    isCustom: boolean;
   };
   /** Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra. */
   salesModulePrice: number;
@@ -466,6 +468,28 @@ export class CreatePlanDto {
   @ValidateNested({ each: true })
   @Type(() => PlanBenefitInputDto)
   benefits: PlanBenefitInputDto[];
+
+  /**
+   * Uso interno: lo marca el panel al crear un negocio nuevo con plan a
+   * medida (nunca lo manda el formulario de "Nuevo plan" del catálogo).
+   */
+  @IsOptional()
+  @IsBoolean()
+  isCustom?: boolean;
+}
+
+export class AssignCustomPlanDto {
+  /** Canchas contratadas a medida. @example 20 */
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  courtLimit: number;
+
+  /** Precio mensual total en COP, ya negociado. @example 350000 */
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  monthlyPrice: number;
 }
 
 export class UpdatePlanDto extends PartialType(CreatePlanDto) {
@@ -484,6 +508,8 @@ export class PlanDto extends OmitType(CreatePlanDto, [] as const) {
   id: string;
   /** El precio depende de las canchas contratadas: se edita la tabla, no el precio ni el límite. */
   pricedByCourts: boolean;
+  /** Plan de un solo negocio, creado desde su ficha: no sale en el catálogo. */
+  isCustom: boolean;
   /** Tabla de precios de un plan por canchas; vacía en los demás. */
   courtPrices: { courts: number; monthlyPrice: number }[];
   /** Negocios suscritos a este plan. */

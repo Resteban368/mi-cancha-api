@@ -141,6 +141,7 @@ function toPlanDto(plan: PlanWithCount): PlanDto {
     monthlyPrice: plan.monthlyPrice,
     courtLimit: plan.courtLimit,
     pricedByCourts: plan.pricedByCourts,
+    isCustom: plan.isCustom,
     courtPrices: plan.pricedByCourts ? courtPriceTable(plan.courtPrices) : [],
     benefits,
     subscriptions: plan._count.subscriptions,

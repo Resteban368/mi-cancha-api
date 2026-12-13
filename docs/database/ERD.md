@@ -421,6 +421,8 @@ la base inicial si es el primer turno de la caja."
     Boolean pricedByCourts "El precio y el límite salen de las canchas contratadas en la suscripción, no de esta fila."
     Int[] courtPrices "Precio mensual en COP por canchas contratadas (posición 0 = 1 cancha); vacía en los demás planes."
     Json benefits "Lista de { title, detail }."
+    Boolean isCustom "Plan de un solo negocio (canchas y precio a medida), creado desde su ficha.
+No aparece en el catálogo ni en los selectores de plan existente."
   }
   BillingSettings {
     Int id PK

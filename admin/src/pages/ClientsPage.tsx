@@ -313,13 +313,21 @@ function CreateClientModal({
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [customPlan, setCustomPlan] = useState(false);
+  const [customCourtLimit, setCustomCourtLimit] = useState('1');
+  const [customMonthlyPrice, setCustomMonthlyPrice] = useState('0');
+  // Los planes a medida de otros negocios no se ofrecen aquí.
+  const catalogPlans = plans.filter((plan) => !plan.isCustom);
   const set = (key: keyof typeof EMPTY_FORM) => (value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
   const selectedPlan =
-    plans.find((plan) => plan.id === form.planId) ?? plans[0];
+    catalogPlans.find((plan) => plan.id === form.planId) ?? catalogPlans[0];
 
   function close() {
     setForm(EMPTY_FORM);
+    setCustomPlan(false);
+    setCustomCourtLimit('1');
+    setCustomMonthlyPrice('0');
     setError(undefined);
     onClose();
   }
@@ -329,19 +337,35 @@ function CreateClientModal({
     setSaving(true);
     setError(undefined);
     try {
+      let planId = form.planId || catalogPlans[0]?.id;
+      if (customPlan) {
+        const plan = await api<Plan>('/admin/plans', {
+          method: 'POST',
+          body: {
+            name: `Personalizado: ${form.businessName.trim()} #${Date.now().toString(36)}`,
+            monthlyPrice: Number(customMonthlyPrice),
+            courtLimit: Number(customCourtLimit),
+            benefits: [],
+            isCustom: true,
+          },
+        });
+        planId = plan.id;
+      }
       const client = await api<Client>('/admin/clients', {
         method: 'POST',
         body: {
           ...form,
           email: form.email.trim(),
           phone: form.phone.trim() || undefined,
-          planId: form.planId || plans[0]?.id,
-          courts: selectedPlan?.pricedByCourts
-            ? Number(form.courts)
-            : undefined,
+          planId,
+          courts:
+            !customPlan && selectedPlan?.pricedByCourts
+              ? Number(form.courts)
+              : undefined,
         },
       });
       setForm(EMPTY_FORM);
+      setCustomPlan(false);
       onCreated(client);
     } catch (e) {
       setError(errorMessage(e));
@@ -453,25 +477,58 @@ function CreateClientModal({
               />
             )}
           </Field>
-          <Field label="Plan">
-            {(id) => (
-              <Select
-                id={id}
-                required
-                value={form.planId || plans[0]?.id || ''}
-                onChange={(e) => set('planId')(e.target.value)}
-              >
-                {plans.map((plan) => (
-                  <option key={plan.id} value={plan.id}>
-                    {plan.pricedByCourts
-                      ? `${plan.name} · según canchas`
-                      : `${plan.name} · ${formatCop(plan.monthlyPrice)}/mes · ${plan.courtLimit} cancha(s)`}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {selectedPlan?.pricedByCourts && (
+          {customPlan ? (
+            <>
+              <Field label="Canchas contratadas">
+                {(id) => (
+                  <Input
+                    id={id}
+                    type="number"
+                    required
+                    min={1}
+                    max={500}
+                    inputMode="numeric"
+                    value={customCourtLimit}
+                    onChange={(e) => setCustomCourtLimit(e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Valor mensual total (COP)">
+                {(id) => (
+                  <Input
+                    id={id}
+                    type="number"
+                    required
+                    min={0}
+                    step={1000}
+                    inputMode="numeric"
+                    value={customMonthlyPrice}
+                    onChange={(e) => setCustomMonthlyPrice(e.target.value)}
+                  />
+                )}
+              </Field>
+            </>
+          ) : (
+            <Field label="Plan">
+              {(id) => (
+                <Select
+                  id={id}
+                  required
+                  value={form.planId || catalogPlans[0]?.id || ''}
+                  onChange={(e) => set('planId')(e.target.value)}
+                >
+                  {catalogPlans.map((plan) => (
+                    <option key={plan.id} value={plan.id}>
+                      {plan.pricedByCourts
+                        ? `${plan.name} · según canchas`
+                        : `${plan.name} · ${formatCop(plan.monthlyPrice)}/mes · ${plan.courtLimit} cancha(s)`}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {!customPlan && selectedPlan?.pricedByCourts && (
             <Field label="Canchas contratadas">
               {(id) => (
                 <Select
@@ -489,6 +546,14 @@ function CreateClientModal({
               )}
             </Field>
           )}
+          <label className="flex items-center gap-2 text-sm text-fg-2">
+            <input
+              type="checkbox"
+              checked={customPlan}
+              onChange={(e) => setCustomPlan(e.target.checked)}
+            />
+            Plan personalizado (canchas y precio a medida)
+          </label>
           <Field label="Dirección">
             {(id) => (
               <Input
