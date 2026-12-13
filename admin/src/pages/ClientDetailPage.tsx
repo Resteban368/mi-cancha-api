@@ -429,7 +429,16 @@ function SubscriptionCard({
   // la otra vista (para crear uno nuevo o volver al catálogo).
   const [mode, setMode] = useState<'auto' | 'custom' | 'catalog'>('auto');
   const showCustomForm = mode === 'custom' || (mode === 'auto' && isCustom);
-  const [months, setMonths] = useState(1);
+  // Parte de los meses que ya tiene contratados y se vuelve a alinear si la
+  // suscripción cambia (renovar, cambiar de plan).
+  const contracted = subscription?.months ?? 1;
+  const [months, setMonths] = useState(contracted);
+  const [syncedMonths, setSyncedMonths] = useState(contracted);
+  if (syncedMonths !== contracted) {
+    setSyncedMonths(contracted);
+    setMonths(contracted);
+  }
+  const monthOptions = [...new Set([1, 2, 3, 6, 12, 24, contracted])].sort((x, y) => x - y);
 
   // Los planes a medida de otros negocios no se ofrecen aquí.
   const catalogPlans = plans.filter((plan) => !plan.isCustom);
@@ -537,7 +546,7 @@ function SubscriptionCard({
                   disabled={busy}
                   onChange={(e) => setMonths(Number(e.target.value))}
                 >
-                  {[1, 2, 3, 6, 12, 24].map((m) => (
+                  {monthOptions.map((m) => (
                     <option key={m} value={m}>
                       {m === 1 ? '1 mes' : `${m} meses`}
                     </option>
