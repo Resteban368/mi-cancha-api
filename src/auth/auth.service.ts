@@ -257,6 +257,11 @@ export class AuthService {
     const [accessToken, refreshToken] = await Promise.all([
       this.jwt.signAsync(payload),
       this.refreshTokens.issue(user.id),
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date() },
+        select: { id: true },
+      }),
     ]);
     return { accessToken, refreshToken, user: toAuthUser(user) };
   }

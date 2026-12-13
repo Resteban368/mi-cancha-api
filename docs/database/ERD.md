@@ -29,6 +29,7 @@ cambiarla (y aceptar la política de datos) en su primer ingreso."
 iniciar sesión ni usar la API (sus tokens dejan de valer)."
     String bannedReason "opcional · Motivo que escribió el super admin al bloquearla."
     String bannedById "opcional · Super admin que la bloqueó (sin llave foránea: el dato sobrevive si se borra esa cuenta)."
+    DateTime lastLoginAt "opcional · Último inicio o renovación de sesión; sirve para detectar negocios sin actividad."
     Boolean mfaEnabled "MFA (D16, solo SUPER_ADMIN): true una vez confirmado el primer código; false mientras
 hay un secreto pendiente de /auth/mfa/setup sin confirmar."
     String mfaSecretEnc "opcional · Secreto TOTP cifrado (AES-256-GCM con MFA_ENCRYPTION_KEY); nunca en texto plano en la BD."
@@ -464,6 +465,22 @@ en las renovaciones y se borra al cambiar de plan."
     Int discountValue "opcional"
     String discountReason "opcional · Motivo del descuento, solo para el panel admin."
   }
+  SubscriptionPayment {
+    String id PK
+    String businessId FK
+    Int amount "Lo que pagó, en COP."
+    SubscriptionPaymentMethod method
+    String account "opcional · Cuenta, llave o billetera de Mi Cancha que recibió el pago (ej. «Bancolombia ahorros 1234»)."
+    String reference "opcional · Número de referencia o comprobante."
+    DateTime paidAt "Cuándo se recibió el dinero."
+    Int months "Meses que cubre el pago y el periodo resultante."
+    DateTime periodStart
+    DateTime periodEnd
+    String planName "Nombre del plan al pagar (el plan puede cambiar después)."
+    String note "opcional"
+    String createdById "opcional · Super admin que lo registró (sin llave foránea: el dato sobrevive si se borra la cuenta)."
+    DateTime createdAt
+  }
   OtpCode {
     String id PK
     String phone "Celular en formato E.164 (+573001234567)."
@@ -670,6 +687,7 @@ en las renovaciones y se borra al cambiar de plan."
   Amenity }o--o{ Business : "AmenityToBusiness"
   Business ||--o| Subscription : "subscription"
   Plan ||--o{ Subscription : "subscriptions"
+  Business ||--o{ SubscriptionPayment : "subscriptionPayments"
   User ||--o{ RefreshToken : "refreshTokens"
   User ||--o{ MfaRecoveryCode : "mfaRecoveryCodes"
   User ||--o{ PushSubscription : "pushSubscriptions"
@@ -720,6 +738,7 @@ La sede deportiva de un cliente. Cada administrador de negocio tiene exactamente
 - **Payment**: Tiene cero o muchos Payment (campo payments). Cada Payment apunta a este Business.
 - **Refund**: Tiene cero o muchos Refund (campo refunds). Cada Refund apunta a este Business.
 - **Subscription**: Puede tener un Subscription (campo subscription); la llave foránea está en Subscription.
+- **SubscriptionPayment**: Tiene cero o muchos SubscriptionPayment (campo subscriptionPayments). Cada SubscriptionPayment apunta a este Business.
 - **BusinessProfileImage**: Tiene cero o muchos BusinessProfileImage (campo profileImages). Cada BusinessProfileImage apunta a este Business.
 - **SlotHold**: Tiene cero o muchos SlotHold (campo slotHolds). Cada SlotHold apunta a este Business.
 - **ReservationGroup**: Tiene cero o muchos ReservationGroup (campo reservationGroups). Cada ReservationGroup apunta a este Business.
@@ -1034,6 +1053,13 @@ Plan que tiene contratado un negocio, su estado (activo o suspendido) y la fecha
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business tiene como máximo un Subscription. Si se borra el Business, se borra también su Subscription.
 - **Plan**: Pertenece siempre a un Plan mediante planId; un Plan puede tener varios Subscription. No se puede borrar un Plan mientras tenga Subscription.
 
+### SubscriptionPayment
+
+Pago de la suscripción de un negocio a Mi Cancha, registrado a mano por el super admin. Al
+registrarlo se renueva el plan por los meses pagados.
+
+- **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios SubscriptionPayment. Si se borra el Business, se borran también sus SubscriptionPayment.
+
 ### OtpCode
 
 Códigos de un solo uso (OTP) enviados por SMS para verificar un celular. Se
@@ -1145,6 +1171,7 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 | `CashMovementType` | `INGRESO`, `RETIRO` |
 | `CashShiftCloseType` | `PARCIAL`, `FINAL` |
 | `StockMovementType` | `ENTRADA`, `AJUSTE`, `VENTA`, `ANULACION` |
+| `SubscriptionPaymentMethod` | `TRANSFERENCIA`, `EFECTIVO`, `NEQUI`, `DAVIPLATA`, `BRE_B` |
 | `DiscountType` | `PERCENT`, `AMOUNT` |
 | `AuditCategory` | `ADMIN`, `SECURITY` |
 | `NotificationType` | `NEW_RESERVATION`, `ADMIN_BROADCAST`, `CASH_LIMIT`, `SUBSCRIPTION_EXPIRING` |

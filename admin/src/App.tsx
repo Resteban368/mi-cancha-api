@@ -4,6 +4,7 @@ import { useAuth } from './lib/auth-context';
 import { AuditPage } from './pages/AuditPage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { ClientDetailPage } from './pages/ClientDetailPage';
+import { BillingPage } from './pages/BillingPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
@@ -22,6 +23,7 @@ export function App() {
         <Route path="clientes" element={<ClientsPage />} />
         <Route path="clientes/:id" element={<ClientDetailPage />} />
         <Route path="usuarios" element={<UsersPage />} />
+        <Route path="cobros" element={<BillingPage />} />
         <Route path="planes" element={<PlansPage />} />
         <Route path="catalogos" element={<CatalogsPage />} />
         <Route path="avisos" element={<NotificationsPage />} />

@@ -131,6 +131,8 @@ model User {
   bannedReason       String?
   /// Super admin que la bloqueó (sin llave foránea: el dato sobrevive si se borra esa cuenta).
   bannedById         String?
+  /// Último inicio o renovación de sesión; sirve para detectar negocios sin actividad.
+  lastLoginAt        DateTime?
   /// MFA (D16, solo SUPER_ADMIN): true una vez confirmado el primer código; false mientras
   /// hay un secreto pendiente de /auth/mfa/setup sin confirmar.
   mfaEnabled         Boolean   @default(false)
@@ -195,6 +197,7 @@ model Business {
   payments             Payment[]
   refunds              Refund[]
   subscription         Subscription?
+  subscriptionPayments SubscriptionPayment[]
   profileImages        BusinessProfileImage[]
   slotHolds            SlotHold[]
   reservationGroups    ReservationGroup[]
@@ -1019,6 +1022,45 @@ model Subscription {
   discountValue  Int?
   /// Motivo del descuento, solo para el panel admin.
   discountReason String?
+}
+
+/// Medio con el que un negocio pagó su suscripción a Mi Cancha.
+enum SubscriptionPaymentMethod {
+  TRANSFERENCIA
+  EFECTIVO
+  NEQUI
+  DAVIPLATA
+  BRE_B
+}
+
+/// Pago de la suscripción de un negocio a Mi Cancha, registrado a mano por el super admin. Al
+/// registrarlo se renueva el plan por los meses pagados.
+model SubscriptionPayment {
+  id          String                    @id @default(uuid())
+  businessId  String
+  business    Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// Lo que pagó, en COP.
+  amount      Int
+  method      SubscriptionPaymentMethod
+  /// Cuenta, llave o billetera de Mi Cancha que recibió el pago (ej. «Bancolombia ahorros 1234»).
+  account     String?
+  /// Número de referencia o comprobante.
+  reference   String?
+  /// Cuándo se recibió el dinero.
+  paidAt      DateTime
+  /// Meses que cubre el pago y el periodo resultante.
+  months      Int
+  periodStart DateTime
+  periodEnd   DateTime
+  /// Nombre del plan al pagar (el plan puede cambiar después).
+  planName    String
+  note        String?
+  /// Super admin que lo registró (sin llave foránea: el dato sobrevive si se borra la cuenta).
+  createdById String?
+  createdAt   DateTime                  @default(now())
+
+  @@index([businessId, paidAt])
+  @@index([paidAt])
 }
 
 /// Cómo se interpreta Subscription.discountValue.

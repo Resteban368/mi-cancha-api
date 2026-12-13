@@ -10,6 +10,7 @@ import {
   PlanIcon,
   StoreIcon,
   UsersIcon,
+  WalletIcon,
 } from './icons';
 import { BellIcon, ShieldIcon } from './security-icons';
 
@@ -17,6 +18,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: DashboardIcon, end: true },
   { to: '/clientes', label: 'Clientes', icon: StoreIcon },
   { to: '/usuarios', label: 'Usuarios', icon: UsersIcon },
+  { to: '/cobros', label: 'Cobros', icon: WalletIcon },
   { to: '/planes', label: 'Planes', icon: PlanIcon },
   { to: '/catalogos', label: 'Catálogos', icon: ListIcon },
   { to: '/avisos', label: 'Avisos', icon: BellIcon },

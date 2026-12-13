@@ -48,6 +48,7 @@ export function createPrismaMock() {
     plan: modelMock(),
     billingSettings: modelMock(),
     subscription: modelMock(),
+    subscriptionPayment: modelMock(),
     amenity: modelMock(),
     paymentMethod: modelMock(),
     courtSurface: modelMock(),
