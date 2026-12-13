@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -6,12 +7,16 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { SubscriptionPaymentMethod } from '../generated/prisma/enums.js';
 import {
+  MAX_PRICED_COURTS,
   monthlyBill,
+  priceForCourts,
   salesModuleListPrice,
   subscriptionTerms,
 } from '../common/plan-pricing.js';
 import { isInGrace, isPlanExpired } from '../common/trial.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { breakdownOf, type BillBreakdown } from './billing-detail.js';
+import { renderBillingPdf, type BillingReport } from './billing-report.js';
 import { ClientsService } from './clients.service.js';
 import {
   BillingOverviewDto,
@@ -20,7 +25,11 @@ import {
   DueClientDto,
   InactiveClientDto,
   InactivityReason,
+  PAYMENT_METHOD_NAMES,
+  PaymentQuoteDto,
+  PaymentQuoteQueryDto,
   PaymentsQueryDto,
+  PaymentsReportQueryDto,
   RegisterPaymentDto,
   SubscriptionPaymentDto,
   SubscriptionPaymentPageDto,
@@ -99,6 +108,8 @@ export class BillingService {
       months,
     });
 
+    const detail = await this.currentBreakdown(businessId, months);
+
     const payment = await this.prisma.subscriptionPayment.create({
       data: {
         businessId,
@@ -106,17 +117,128 @@ export class BillingService {
         method: dto.method,
         account,
         reference,
-        paidAt: dto.paidAt ? new Date(dto.paidAt) : now,
+        paidAt: paidAtOf(dto.paidAt, now),
         months,
         periodStart,
         periodEnd: client.nextPayment ?? periodStart,
         planName: client.plan?.name ?? before?.plan.name ?? '',
+        courts: detail?.courts ?? null,
+        planMonthly: detail?.planMonthly ?? 0,
+        salesModuleMonthly: detail?.salesModuleMonthly ?? 0,
+        discountMonthly: detail?.discountMonthly ?? 0,
+        discountLabel: detail?.discountLabel ?? null,
+        totalDue: detail?.totalDue ?? 0,
         note: dto.note?.trim() || null,
         createdById: actorId,
       },
       include: { business: { select: { name: true } } },
     });
     return toPaymentDto(payment);
+  }
+
+  /**
+   * Cuánto corresponde cobrar a un cliente por N meses: plan, canchas, módulo,
+   * descuento y total. Sirve para llenar el cobro y es lo mismo que se guarda al registrarlo.
+   */
+  async quote(
+    businessId: string,
+    query: PaymentQuoteQueryDto,
+  ): Promise<PaymentQuoteDto> {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: {
+        id: true,
+        name: true,
+        salesModuleEnabled: true,
+        subscription: { include: { plan: true } },
+        _count: { select: { courts: { where: { isActive: true } } } },
+      },
+    });
+    if (!business) throw new NotFoundException('El cliente no existe');
+    const current = business.subscription;
+    const paidCurrent = current && !current.trialEndsAt ? current : null;
+    const base = {
+      businessId: business.id,
+      businessName: business.name,
+      currentPlanName: paidCurrent?.plan.name ?? null,
+      activeCourts: business._count.courts,
+      months: query.months,
+    };
+
+    // En prueba o sin plan hay que elegir cuál paga; mientras no, no hay nada que cobrar.
+    if (!query.planId && !paidCurrent) {
+      return {
+        ...base,
+        needsPlan: true,
+        planName: null,
+        courts: null,
+        planMonthly: 0,
+        salesModuleMonthly: 0,
+        discountMonthly: 0,
+        discountLabel: null,
+        monthlyTotal: 0,
+        totalDue: 0,
+      };
+    }
+
+    const plan = query.planId
+      ? await this.prisma.plan.findUnique({ where: { id: query.planId } })
+      : paidCurrent!.plan;
+    if (!plan) throw new NotFoundException('El plan no existe');
+    const samePlan = !!paidCurrent && paidCurrent.planId === plan.id;
+
+    let courts: number | null = null;
+    let planMonthly = plan.monthlyPrice;
+    if (plan.pricedByCourts) {
+      courts =
+        query.courts ??
+        (samePlan ? paidCurrent.courts : null) ??
+        Math.min(Math.max(business._count.courts, 1), MAX_PRICED_COURTS);
+      try {
+        planMonthly = priceForCourts(plan.courtPrices, courts);
+      } catch {
+        throw new BadRequestException(
+          `El plan ${plan.name} no tiene precio para ${courts} canchas`,
+        );
+      }
+    }
+
+    // Cambiar de plan borra el descuento; renovar el mismo lo mantiene.
+    const breakdown = breakdownOf({
+      planName: plan.name,
+      courts,
+      months: query.months,
+      planMonthly,
+      salesModuleEnabled: business.salesModuleEnabled,
+      salesModulePrice: await salesModuleListPrice(this.prisma),
+      discount: samePlan ? paidCurrent : null,
+    });
+    return { ...base, needsPlan: !paidCurrent, ...breakdown };
+  }
+
+  /** El desglose de lo que corresponde pagar según la suscripción tal como quedó. */
+  private async currentBreakdown(
+    businessId: string,
+    months: number,
+  ): Promise<BillBreakdown | null> {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: {
+        salesModuleEnabled: true,
+        subscription: { include: { plan: true } },
+      },
+    });
+    const subscription = business?.subscription;
+    if (!business || !subscription) return null;
+    return breakdownOf({
+      planName: subscription.plan.name,
+      courts: subscription.plan.pricedByCourts ? subscription.courts : null,
+      months,
+      planMonthly: subscriptionTerms(subscription).monthlyPrice,
+      salesModuleEnabled: business.salesModuleEnabled,
+      salesModulePrice: await salesModuleListPrice(this.prisma),
+      discount: subscription,
+    });
   }
 
   async clientPayments(businessId: string): Promise<SubscriptionPaymentDto[]> {
@@ -133,23 +255,7 @@ export class BillingService {
   }
 
   async payments(query: PaymentsQueryDto): Promise<SubscriptionPaymentPageDto> {
-    const search = query.search?.trim();
-    const where: Prisma.SubscriptionPaymentWhereInput = {
-      method: query.method,
-      paidAt: {
-        gte: query.from ? new Date(query.from) : undefined,
-        lt: query.to
-          ? new Date(new Date(query.to).getTime() + DAY_MS)
-          : undefined,
-      },
-      ...(search && {
-        OR: [
-          { business: { name: { contains: search, mode: 'insensitive' } } },
-          { reference: { contains: search, mode: 'insensitive' } },
-          { account: { contains: search, mode: 'insensitive' } },
-        ],
-      }),
-    };
+    const where = paymentsWhere(query);
     const [rows, total, sum] = await Promise.all([
       this.prisma.subscriptionPayment.findMany({
         where,
@@ -170,6 +276,59 @@ export class BillingService {
       page: query.page,
       pageSize: query.pageSize,
       totalAmount: sum._sum.amount ?? 0,
+    };
+  }
+
+  /** Informe de cobros en PDF con los mismos filtros de la lista (hasta 5.000 pagos). */
+  async report(
+    query: PaymentsReportQueryDto,
+  ): Promise<{ filename: string; buffer: Buffer }> {
+    const rows = await this.prisma.subscriptionPayment.findMany({
+      where: paymentsWhere(query),
+      orderBy: { paidAt: 'asc' },
+      take: REPORT_MAX_ROWS,
+      include: { business: { select: { name: true } } },
+    });
+    const items = rows.map(toPaymentDto);
+    const byMethod = new Map<string, { count: number; amount: number }>();
+    for (const p of items) {
+      const key = PAYMENT_METHOD_NAMES[p.method];
+      const entry = byMethod.get(key) ?? { count: 0, amount: 0 };
+      entry.count += 1;
+      entry.amount += p.amount;
+      byMethod.set(key, entry);
+    }
+    const report: BillingReport = {
+      from: query.from ?? null,
+      to: query.to ?? null,
+      filters: {
+        method: query.method ? PAYMENT_METHOD_NAMES[query.method] : null,
+        search: query.search?.trim() || null,
+      },
+      generatedAt: new Date(),
+      rows: items,
+      totals: {
+        count: items.length,
+        amount: items.reduce((sum, p) => sum + p.amount, 0),
+        totalDue: items.reduce((sum, p) => sum + p.totalDue, 0),
+        discount: items.reduce(
+          (sum, p) => sum + p.discountMonthly * p.months,
+          0,
+        ),
+      },
+      byMethod: [...byMethod]
+        .map(([method, v]) => ({ method, ...v }))
+        .sort((a, b) => b.amount - a.amount),
+    };
+    const period =
+      !report.from && !report.to
+        ? 'todos'
+        : report.from === report.to
+          ? report.from
+          : `${report.from ?? 'inicio'}_${report.to ?? 'hoy'}`;
+    return {
+      filename: `cobros-mi-cancha-${period}.pdf`,
+      buffer: await renderBillingPdf(report),
     };
   }
 
@@ -330,6 +489,45 @@ export class BillingService {
   }
 }
 
+/** «2026-12-13» (sin hora) se guarda a mediodía de Colombia para que el día no se corra al mostrarlo. */
+function paidAtOf(value: string | undefined, now: Date): Date {
+  if (!value) return now;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T12:00:00-05:00`)
+    : new Date(value);
+}
+
+/** Máximo de pagos por informe, para no armar PDFs gigantes. */
+export const REPORT_MAX_ROWS = 5000;
+
+/** Bogotá no tiene horario de verano: siempre UTC−5. */
+const dayStart = (day: string) => new Date(`${day}T00:00:00-05:00`);
+const dayEnd = (day: string) => new Date(`${day}T23:59:59.999-05:00`);
+
+/** Filtros de la lista y del informe de cobros: método, texto y días (hora de Colombia). */
+function paymentsWhere(query: {
+  method?: SubscriptionPaymentMethod;
+  search?: string;
+  from?: string;
+  to?: string;
+}): Prisma.SubscriptionPaymentWhereInput {
+  const search = query.search?.trim();
+  return {
+    method: query.method,
+    paidAt: {
+      gte: query.from ? dayStart(query.from.slice(0, 10)) : undefined,
+      lte: query.to ? dayEnd(query.to.slice(0, 10)) : undefined,
+    },
+    ...(search && {
+      OR: [
+        { business: { name: { contains: search, mode: 'insensitive' } } },
+        { reference: { contains: search, mode: 'insensitive' } },
+        { account: { contains: search, mode: 'insensitive' } },
+      ],
+    }),
+  };
+}
+
 function toPaymentDto(row: PaymentRow): SubscriptionPaymentDto {
   return {
     id: row.id,
@@ -344,6 +542,12 @@ function toPaymentDto(row: PaymentRow): SubscriptionPaymentDto {
     periodStart: row.periodStart,
     periodEnd: row.periodEnd,
     planName: row.planName,
+    courts: row.courts,
+    planMonthly: row.planMonthly,
+    salesModuleMonthly: row.salesModuleMonthly,
+    discountMonthly: row.discountMonthly,
+    discountLabel: row.discountLabel,
+    totalDue: row.totalDue,
     note: row.note,
     createdAt: row.createdAt,
   };

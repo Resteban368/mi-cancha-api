@@ -6,6 +6,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthPayload } from '../common/auth/auth-payload.js';
@@ -16,7 +17,10 @@ import { BillingService } from './billing.service.js';
 import {
   BillingOverviewDto,
   BillingOverviewQueryDto,
+  PaymentQuoteDto,
+  PaymentQuoteQueryDto,
   PaymentsQueryDto,
+  PaymentsReportQueryDto,
   RegisterPaymentDto,
   SubscriptionPaymentDto,
   SubscriptionPaymentPageDto,
@@ -39,12 +43,39 @@ export class BillingController {
     return this.billing.overview(query);
   }
 
+  @Get('billing/payments/report')
+  @ApiOperation({
+    summary:
+      'Informe de cobros en PDF con los mismos filtros de la lista de pagos',
+  })
+  async report(
+    @Query() query: PaymentsReportQueryDto,
+  ): Promise<StreamableFile> {
+    const { filename, buffer } = await this.billing.report(query);
+    return new StreamableFile(buffer, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${filename}"`,
+    });
+  }
+
   @Get('billing/payments')
   @ApiOperation({ summary: 'Pagos de suscripciones registrados' })
   payments(
     @Query() query: PaymentsQueryDto,
   ): Promise<SubscriptionPaymentPageDto> {
     return this.billing.payments(query);
+  }
+
+  @Get('clients/:id/payment-quote')
+  @ApiOperation({
+    summary:
+      'Cuánto corresponde cobrar al cliente por N meses (plan, canchas, módulo, descuento y total)',
+  })
+  quote(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaymentQuoteQueryDto,
+  ): Promise<PaymentQuoteDto> {
+    return this.billing.quote(id, query);
   }
 
   @Get('clients/:id/payments')

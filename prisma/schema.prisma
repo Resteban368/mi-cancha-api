@@ -1036,28 +1036,37 @@ enum SubscriptionPaymentMethod {
 /// Pago de la suscripción de un negocio a Mi Cancha, registrado a mano por el super admin. Al
 /// registrarlo se renueva el plan por los meses pagados.
 model SubscriptionPayment {
-  id          String                    @id @default(uuid())
-  businessId  String
-  business    Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  id                 String                    @id @default(uuid())
+  businessId         String
+  business           Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
   /// Lo que pagó, en COP.
-  amount      Int
-  method      SubscriptionPaymentMethod
+  amount             Int
+  method             SubscriptionPaymentMethod
   /// Cuenta, llave o billetera de Mi Cancha que recibió el pago (ej. «Bancolombia ahorros 1234»).
-  account     String?
+  account            String?
   /// Número de referencia o comprobante.
-  reference   String?
+  reference          String?
   /// Cuándo se recibió el dinero.
-  paidAt      DateTime
+  paidAt             DateTime
   /// Meses que cubre el pago y el periodo resultante.
-  months      Int
-  periodStart DateTime
-  periodEnd   DateTime
+  months             Int
+  periodStart        DateTime
+  periodEnd          DateTime
   /// Nombre del plan al pagar (el plan puede cambiar después).
-  planName    String
-  note        String?
+  planName           String
+  /// Desglose del cobro al pagar (por mes, en COP); `totalDue` es lo que correspondía pagar por todos los meses.
+  /// Los pagos anteriores al desglose quedan en 0 y sin canchas.
+  courts             Int?
+  planMonthly        Int                       @default(0)
+  salesModuleMonthly Int                       @default(0)
+  discountMonthly    Int                       @default(0)
+  /// Descuento aplicado en texto, ej. «10 %» o «Cliente nuevo».
+  discountLabel      String?
+  totalDue           Int                       @default(0)
+  note               String?
   /// Super admin que lo registró (sin llave foránea: el dato sobrevive si se borra la cuenta).
-  createdById String?
-  createdAt   DateTime                  @default(now())
+  createdById        String?
+  createdAt          DateTime                  @default(now())
 
   @@index([businessId, paidAt])
   @@index([paidAt])

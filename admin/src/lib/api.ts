@@ -106,6 +106,25 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** Descarga un archivo (p. ej. un PDF) con la sesión actual; devuelve el contenido y el nombre que da la API. */
+export async function apiBlob(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  let response = await rawFetch(path, {}, tokens?.accessToken ?? null);
+  if (response.status === 401 && tokens) {
+    const renewed = await refresh();
+    if (renewed) response = await rawFetch(path, {}, renewed.accessToken);
+  }
+  if (response.status === 401 && tokens) onUnauthorized?.();
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as { message?: string | string[] } | null;
+    const message = Array.isArray(payload?.message)
+      ? payload.message.join('. ')
+      : (payload?.message ?? `Error ${response.status}`);
+    throw new ApiError(response.status, message);
+  }
+  const disposition = response.headers.get('content-disposition') ?? '';
+  return { blob: await response.blob(), filename: /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? null };
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof TypeError) return 'No se pudo conectar con la API';

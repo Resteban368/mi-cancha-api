@@ -51,6 +51,12 @@ describe('BillingService', () => {
       periodStart: new Date(),
       periodEnd: new Date(),
       planName: 'Mi Cancha',
+      courts: null,
+      planMonthly: 0,
+      salesModuleMonthly: 0,
+      discountMonthly: 0,
+      discountLabel: null,
+      totalDue: 0,
       note: null,
       createdAt: new Date(),
       ...over,
@@ -269,10 +275,293 @@ describe('BillingService', () => {
       expect(args).toMatchObject({ skip: 10, take: 10 });
       expect(args.where.method).toBe('NEQUI');
       expect(args.where.OR).toHaveLength(3);
-      expect(args.where.paidAt.lt).toEqual(
-        new Date('2027-01-01T00:00:00.000Z'),
+      // El día se cuenta en hora de Colombia (UTC−5), hasta el último milisegundo.
+      expect(args.where.paidAt.lte).toEqual(
+        new Date('2027-01-01T04:59:59.999Z'),
       );
       expect(page.totalAmount).toBe(250_000);
+    });
+  });
+
+  describe('desglose del cobro', () => {
+    const plan = (over = {}) => ({
+      id: 'plan-1',
+      name: 'Mi Cancha · según canchas',
+      monthlyPrice: 0,
+      courtLimit: 1,
+      pricedByCourts: true,
+      courtPrices: [89_000, 160_000, 220_000],
+      ...over,
+    });
+    const business = (subscription: unknown, over = {}) => ({
+      id: 'biz-1',
+      name: 'Canchas del Norte',
+      salesModuleEnabled: true,
+      _count: { courts: 1 },
+      subscription,
+      ...over,
+    });
+    const paid = (over = {}) => ({
+      planId: 'plan-1',
+      trialEndsAt: null,
+      nextPayment: inDays(10),
+      courts: 1,
+      discountType: null,
+      discountValue: null,
+      discountReason: null,
+      plan: plan(),
+      ...over,
+    });
+
+    beforeEach(() => {
+      prisma.billingSettings.findUnique.mockResolvedValue({
+        salesModulePrice: 1_000,
+      });
+    });
+
+    it('cotiza el plan por canchas con módulo, descuento fijo y varios meses', async () => {
+      prisma.business.findUnique.mockResolvedValue(
+        business(
+          paid({
+            discountType: 'AMOUNT',
+            discountValue: 20_000,
+            discountReason: 'Cliente nuevo',
+          }),
+        ),
+      );
+
+      const quote = await service.quote('biz-1', { months: 3 });
+
+      expect(quote).toMatchObject({
+        needsPlan: false,
+        currentPlanName: 'Mi Cancha · según canchas',
+        courts: 1,
+        months: 3,
+        planMonthly: 89_000,
+        salesModuleMonthly: 1_000,
+        discountMonthly: 20_000,
+        discountLabel: 'Descuento fijo · Cliente nuevo',
+        monthlyTotal: 70_000,
+        totalDue: 210_000,
+      });
+    });
+
+    it('un descuento en porcentaje se calcula sobre plan + módulo', async () => {
+      prisma.business.findUnique.mockResolvedValue(
+        business(paid({ discountType: 'PERCENT', discountValue: 10 })),
+      );
+
+      const quote = await service.quote('biz-1', { months: 6 });
+
+      expect(quote.discountMonthly).toBe(9_000);
+      expect(quote.discountLabel).toBe('10 %');
+      expect(quote.totalDue).toBe(81_000 * 6);
+    });
+
+    it('sin el módulo de ventas no lo suma', async () => {
+      prisma.business.findUnique.mockResolvedValue(
+        business(paid(), { salesModuleEnabled: false }),
+      );
+
+      const quote = await service.quote('biz-1', { months: 1 });
+
+      expect(quote.salesModuleMonthly).toBe(0);
+      expect(quote.totalDue).toBe(89_000);
+    });
+
+    it('cambiar de plan quita el descuento y usa las canchas indicadas', async () => {
+      prisma.business.findUnique.mockResolvedValue(
+        business(paid({ discountType: 'PERCENT', discountValue: 10 })),
+      );
+      prisma.plan.findUnique.mockResolvedValue(plan({ id: 'plan-2' }));
+
+      const quote = await service.quote('biz-1', {
+        months: 2,
+        planId: 'plan-2',
+        courts: 2,
+      });
+
+      expect(quote).toMatchObject({
+        courts: 2,
+        planMonthly: 160_000,
+        discountMonthly: 0,
+        discountLabel: null,
+        totalDue: 161_000 * 2,
+      });
+    });
+
+    it('en prueba o sin plan pide elegir el plan y no cobra nada', async () => {
+      prisma.business.findUnique.mockResolvedValue(
+        business(paid({ trialEndsAt: inDays(5) })),
+      );
+
+      const quote = await service.quote('biz-1', { months: 1 });
+
+      expect(quote).toMatchObject({
+        needsPlan: true,
+        currentPlanName: null,
+        planName: null,
+        totalDue: 0,
+      });
+    });
+
+    it('rechaza más canchas de las que trae la tabla de precios', async () => {
+      prisma.business.findUnique.mockResolvedValue(business(paid()));
+
+      await expect(
+        service.quote('biz-1', { months: 1, courts: 9 }),
+      ).rejects.toThrow(/no tiene precio para 9 canchas/);
+    });
+
+    it('un cliente que no existe da 404', async () => {
+      prisma.business.findUnique.mockResolvedValue(null);
+      await expect(service.quote('nada', { months: 1 })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('al registrar el pago guarda el desglose de lo que tocaba pagar', async () => {
+      prisma.subscriptionPayment.findFirst.mockResolvedValue(null);
+      prisma.subscriptionPayment.create.mockImplementation(({ data }) =>
+        Promise.resolve({
+          ...data,
+          id: 'p',
+          business: { name: 'N' },
+          createdAt: new Date(),
+          paidAt: new Date(),
+          periodStart: new Date(),
+          periodEnd: new Date(),
+        }),
+      );
+      prisma.business.findUnique.mockResolvedValue(
+        business(
+          paid({
+            discountType: 'AMOUNT',
+            discountValue: 20_000,
+            discountReason: 'Cliente nuevo',
+          }),
+        ),
+      );
+      clients.updateSubscription.mockResolvedValue({
+        nextPayment: inDays(100),
+        plan: { name: 'Mi Cancha · según canchas' },
+      });
+
+      await service.registerPayment(
+        'biz-1',
+        {
+          amount: 200_000,
+          method: SubscriptionPaymentMethod.EFECTIVO,
+          months: 3,
+        },
+        'admin-1',
+      );
+
+      expect(
+        prisma.subscriptionPayment.create.mock.calls[0][0].data,
+      ).toMatchObject({
+        amount: 200_000,
+        courts: 1,
+        planMonthly: 89_000,
+        salesModuleMonthly: 1_000,
+        discountMonthly: 20_000,
+        discountLabel: 'Descuento fijo · Cliente nuevo',
+        totalDue: 210_000,
+      });
+    });
+
+    it('una fecha sin hora se guarda a mediodía de Colombia', async () => {
+      prisma.subscriptionPayment.findFirst.mockResolvedValue(null);
+      prisma.subscriptionPayment.create.mockImplementation(({ data }) =>
+        Promise.resolve({
+          ...data,
+          id: 'p',
+          business: { name: 'N' },
+          createdAt: new Date(),
+          periodStart: new Date(),
+          periodEnd: new Date(),
+        }),
+      );
+      prisma.business.findUnique.mockResolvedValue(business(paid()));
+      clients.updateSubscription.mockResolvedValue({
+        nextPayment: inDays(40),
+        plan: { name: 'Mi Cancha' },
+      });
+
+      await service.registerPayment(
+        'biz-1',
+        {
+          amount: 1,
+          method: SubscriptionPaymentMethod.EFECTIVO,
+          paidAt: '2026-12-13',
+        },
+        'admin-1',
+      );
+
+      expect(
+        prisma.subscriptionPayment.create.mock.calls[0][0].data.paidAt,
+      ).toEqual(new Date('2026-12-13T17:00:00.000Z'));
+    });
+  });
+
+  describe('informe de cobros', () => {
+    const row = (over = {}) => ({
+      id: 'p1',
+      businessId: 'biz-1',
+      business: { name: 'Canchas del Norte' },
+      amount: 200_000,
+      method: SubscriptionPaymentMethod.NEQUI,
+      account: 'Nequi 300',
+      reference: 'R-1',
+      paidAt: new Date('2026-12-13T17:00:00Z'),
+      months: 3,
+      periodStart: new Date(),
+      periodEnd: new Date(),
+      planName: 'Mi Cancha',
+      courts: 1,
+      planMonthly: 89_000,
+      salesModuleMonthly: 1_000,
+      discountMonthly: 20_000,
+      discountLabel: 'Descuento fijo',
+      totalDue: 210_000,
+      note: null,
+      createdAt: new Date(),
+      ...over,
+    });
+
+    it('genera el PDF con los filtros y totaliza por método', async () => {
+      prisma.subscriptionPayment.findMany.mockResolvedValue([
+        row(),
+        row({
+          id: 'p2',
+          method: SubscriptionPaymentMethod.EFECTIVO,
+          totalDue: 0,
+          amount: 50_000,
+        }),
+      ]);
+
+      const { filename, buffer } = await service.report({
+        from: '2026-12-01',
+        to: '2026-12-13',
+        method: SubscriptionPaymentMethod.NEQUI,
+        search: ' norte ',
+      });
+
+      expect(filename).toBe('cobros-mi-cancha-2026-12-01_2026-12-13.pdf');
+      expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
+      const args = prisma.subscriptionPayment.findMany.mock.calls[0][0];
+      expect(args.where.method).toBe('NEQUI');
+      expect(args.where.paidAt.gte).toEqual(
+        new Date('2026-12-01T05:00:00.000Z'),
+      );
+      expect(args.where.OR).toHaveLength(3);
+    });
+
+    it('sin pagos también genera el PDF', async () => {
+      prisma.subscriptionPayment.findMany.mockResolvedValue([]);
+      const { filename, buffer } = await service.report({});
+      expect(filename).toBe('cobros-mi-cancha-todos.pdf');
+      expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
     });
   });
 

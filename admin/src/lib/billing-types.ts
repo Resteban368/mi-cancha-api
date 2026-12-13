@@ -21,8 +21,34 @@ export interface SubscriptionPayment {
   periodStart: string;
   periodEnd: string;
   planName: string;
+  /** Desglose al pagar; en pagos anteriores al desglose todo va en 0 (`totalDue` 0). */
+  courts: number | null;
+  planMonthly: number;
+  salesModuleMonthly: number;
+  discountMonthly: number;
+  discountLabel: string | null;
+  /** Lo que correspondía pagar por todos los meses; `amount` es lo que se pagó. */
+  totalDue: number;
   note: string | null;
   createdAt: string;
+}
+
+/** Cuánto corresponde cobrar a un cliente por N meses, desglosado. */
+export interface PaymentQuote {
+  businessId: string;
+  businessName: string;
+  needsPlan: boolean;
+  currentPlanName: string | null;
+  planName: string | null;
+  courts: number | null;
+  activeCourts: number;
+  months: number;
+  planMonthly: number;
+  salesModuleMonthly: number;
+  discountMonthly: number;
+  discountLabel: string | null;
+  monthlyTotal: number;
+  totalDue: number;
 }
 
 export interface SubscriptionPaymentPage {

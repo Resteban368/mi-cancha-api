@@ -8,6 +8,7 @@ import {
   IsString,
   IsUUID,
   Max,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -20,6 +21,15 @@ import { MAX_SUBSCRIPTION_MONTHS } from './admin.dto.js';
 export const CASH_METHODS: SubscriptionPaymentMethod[] = [
   SubscriptionPaymentMethod.EFECTIVO,
 ];
+
+/** Nombre de cada medio de pago, para pantallas e informes. */
+export const PAYMENT_METHOD_NAMES: Record<SubscriptionPaymentMethod, string> = {
+  TRANSFERENCIA: 'Transferencia bancaria',
+  EFECTIVO: 'Efectivo',
+  NEQUI: 'Nequi',
+  DAVIPLATA: 'Daviplata',
+  BRE_B: 'Bre-B',
+};
 
 export class RegisterPaymentDto {
   /** Lo que pagó el cliente, en COP. @example 89999 */
@@ -91,6 +101,73 @@ export class PaymentsQueryDto extends PageQueryDto {
   to?: string;
 }
 
+/** Filtros del informe de cobros (los mismos de la lista, sin paginar). */
+export class PaymentsReportQueryDto {
+  @ApiProperty({ enum: SubscriptionPaymentMethod, required: false })
+  @IsOptional()
+  @IsEnum(SubscriptionPaymentMethod)
+  method?: SubscriptionPaymentMethod;
+
+  /** Desde este día (AAAA-MM-DD, hora de Colombia). */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  from?: string;
+
+  /** Hasta este día (AAAA-MM-DD), inclusive. */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  to?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+}
+
+export class PaymentQuoteQueryDto {
+  /** Meses a cobrar (1 a 36). Por defecto 1. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_SUBSCRIPTION_MONTHS)
+  months: number = 1;
+
+  /** Plan a cobrar, si cambia o aún no tiene uno de pago. */
+  @IsOptional()
+  @IsUUID()
+  planId?: string;
+
+  /** Canchas, solo en un plan por canchas. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PRICED_COURTS)
+  courts?: number;
+}
+
+/** Cuánto corresponde cobrar a un cliente por N meses, desglosado. */
+export class PaymentQuoteDto {
+  businessId: string;
+  businessName: string;
+  /** Está en prueba o sin plan: hay que elegir el plan que paga. */
+  needsPlan: boolean;
+  /** Plan de pago vigente (null si está en prueba o sin plan). */
+  currentPlanName: string | null;
+  planName: string | null;
+  courts: number | null;
+  /** Canchas activas del negocio, para comparar con las contratadas. */
+  activeCourts: number;
+  months: number;
+  planMonthly: number;
+  salesModuleMonthly: number;
+  discountMonthly: number;
+  discountLabel: string | null;
+  monthlyTotal: number;
+  totalDue: number;
+}
+
 export class BillingOverviewQueryDto {
   /** Días hacia adelante para los próximos a cobrar. */
   @IsOptional()
@@ -123,6 +200,14 @@ export class SubscriptionPaymentDto {
   periodStart: Date;
   periodEnd: Date;
   planName: string;
+  /** Desglose al momento del pago; en los pagos anteriores al desglose todo va en 0 (`totalDue` 0). */
+  courts: number | null;
+  planMonthly: number;
+  salesModuleMonthly: number;
+  discountMonthly: number;
+  discountLabel: string | null;
+  /** Lo que correspondía pagar por todos los meses; `amount` es lo que se pagó. */
+  totalDue: number;
   note: string | null;
   createdAt: Date;
 }

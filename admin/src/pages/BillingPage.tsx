@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PaymentBreakdown } from '../components/PaymentBreakdown';
 import { Link } from 'react-router';
 import { StatTile } from '../components/charts/StatTile';
 import { RegisterPaymentModal, type PaymentTarget } from '../components/RegisterPaymentModal';
@@ -9,6 +10,7 @@ import {
   EmptyState,
   ErrorBanner,
   Input,
+  Modal,
   PageHeader,
   Pagination,
   Select,
@@ -24,9 +26,12 @@ import {
   type DueState,
   type InactiveClient,
   type PaymentMethod,
+  type SubscriptionPayment,
   type SubscriptionPaymentPage,
 } from '../lib/billing-types';
+import { apiBlob, errorMessage } from '../lib/api';
 import { formatCop, formatDate, formatDateTime } from '../lib/format';
+import { useToast } from '../lib/toast';
 import { useApi, useDebounced } from '../lib/useApi';
 
 type Tab = 'upcoming' | 'inactive' | 'payments';
@@ -82,7 +87,7 @@ export function BillingPage() {
   const [tab, setTab] = useState<Tab>('upcoming');
   const [dueDays, setDueDays] = useState(7);
   const [inactiveDays, setInactiveDays] = useState(14);
-  const [paying, setPaying] = useState<PaymentTarget | null>(null);
+  const [paying, setPaying] = useState<PaymentTarget | 'pick' | null>(null);
   const [paymentsVersion, setPaymentsVersion] = useState(0);
 
   const overview = useApi<BillingOverview>(
@@ -95,6 +100,11 @@ export function BillingPage() {
       <PageHeader
         title="Cobros"
         description="Registra los pagos de las suscripciones, mira a quién toca cobrarle y detecta negocios sin actividad antes de que cancelen."
+        actions={
+          <Button variant="primary" onClick={() => setPaying('pick')}>
+            Registrar pago
+          </Button>
+        }
       />
       {overview.error && <ErrorBanner message={overview.error} onRetry={overview.reload} />}
 
@@ -263,12 +273,7 @@ function UpcomingTable({
                         size="sm"
                         variant="primary"
                         onClick={() =>
-                          onPay({
-                            businessId: c.businessId,
-                            businessName: c.businessName,
-                            currentPlan: trial ? null : c.planName,
-                            monthlyTotal: trial ? 0 : c.monthlyTotal,
-                          })
+                          onPay({ businessId: c.businessId, businessName: c.businessName })
                         }
                       >
                         Registrar pago
@@ -360,6 +365,32 @@ function PaymentsTable() {
   if (to) params.set('to', to);
   const payments = useApi<SubscriptionPaymentPage>(`/admin/billing/payments?${params}`);
   const data = payments.data;
+  const notify = useToast();
+  const [detail, setDetail] = useState<SubscriptionPayment | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  // El informe usa los mismos filtros que la lista, sin paginar.
+  async function downloadReport() {
+    const filters = new URLSearchParams();
+    if (debounced.trim()) filters.set('search', debounced.trim());
+    if (method) filters.set('method', method);
+    if (from) filters.set('from', from);
+    if (to) filters.set('to', to);
+    setDownloading(true);
+    try {
+      const { blob, filename } = await apiBlob(`/admin/billing/payments/report?${filters}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename ?? 'cobros-mi-cancha.pdf';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      notify(errorMessage(e), 'danger');
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
     <Card>
@@ -392,17 +423,22 @@ function PaymentsTable() {
         </Select>
         <Input aria-label="Desde" type="date" className="h-9 w-40" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
         <Input aria-label="Hasta" type="date" className="h-9 w-40" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
-        {data && (
-          <p className="tabular ml-auto text-sm text-fg-2">
-            Total del filtro: <strong className="text-fg">{formatCop(data.totalAmount)}</strong>
-          </p>
-        )}
+        <div className="ml-auto flex items-center gap-3">
+          {data && (
+            <p className="tabular text-sm text-fg-2">
+              Total del filtro: <strong className="text-fg">{formatCop(data.totalAmount)}</strong>
+            </p>
+          )}
+          <Button size="sm" loading={downloading} onClick={() => void downloadReport()}>
+            Descargar PDF
+          </Button>
+        </div>
       </div>
       {payments.error && <ErrorBanner message={payments.error} onRetry={payments.reload} />}
       {!data ? (
         <RowSkeleton />
       ) : data.items.length === 0 ? (
-        <EmptyState title="Sin pagos registrados">Registra el primero desde «Próximos a cobrar».</EmptyState>
+        <EmptyState title="Sin pagos registrados">Registra el primero con el botón «Registrar pago».</EmptyState>
       ) : (
         <>
           <Table>
@@ -416,6 +452,7 @@ function PaymentsTable() {
                 <Th>Cuenta</Th>
                 <Th>Referencia</Th>
                 <Th>Cubre</Th>
+                <Th align="right">Detalle</Th>
               </tr>
             </thead>
             <tbody>
@@ -428,14 +465,27 @@ function PaymentsTable() {
                     </Link>
                     {p.note && <span className="block text-xs text-fg-3">{p.note}</span>}
                   </Td>
-                  <Td>{p.planName}</Td>
-                  <Td align="right">{formatCop(p.amount)}</Td>
+                  <Td>
+                    {p.planName}
+                    {p.courts ? <span className="block text-xs text-fg-3">{p.courts} {p.courts === 1 ? 'cancha' : 'canchas'}</span> : null}
+                  </Td>
+                  <Td align="right">
+                    {formatCop(p.amount)}
+                    {p.totalDue > 0 && p.totalDue !== p.amount && (
+                      <span className="block text-xs text-fg-3">tocaba {formatCop(p.totalDue)}</span>
+                    )}
+                  </Td>
                   <Td>{PAYMENT_METHOD_LABELS[p.method]}</Td>
                   <Td>{p.account ?? '—'}</Td>
                   <Td>{p.reference ?? '—'}</Td>
                   <Td>
                     {p.months} mes(es)
                     <span className="block text-xs text-fg-3">hasta {formatDate(p.periodEnd)}</span>
+                  </Td>
+                  <Td align="right">
+                    <Button size="sm" variant="ghost" onClick={() => setDetail(p)}>
+                      Ver
+                    </Button>
                   </Td>
                 </tr>
               ))}
@@ -444,6 +494,50 @@ function PaymentsTable() {
           <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
       )}
+      <PaymentDetailModal payment={detail} onClose={() => setDetail(null)} />
     </Card>
+  );
+}
+
+/** Detalle de un pago: plan, canchas, descuento, lo que tocaba pagar y lo que se pagó. */
+function PaymentDetailModal({ payment, onClose }: { payment: SubscriptionPayment | null; onClose: () => void }) {
+  return (
+    <Modal open={payment !== null} title="Detalle del pago" description={payment?.businessName} onClose={onClose}>
+      {payment && (
+        <div className="flex flex-col gap-4">
+          {payment.totalDue > 0 ? (
+            <PaymentBreakdown data={{ ...payment, paid: payment.amount }} />
+          ) : (
+            <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg-2">
+              Este pago se registró antes del desglose: solo se guardó el valor pagado ({formatCop(payment.amount)}) por{' '}
+              {payment.months} mes(es) del plan {payment.planName}.
+            </p>
+          )}
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <dt className="text-fg-3">Fecha</dt>
+            <dd className="text-fg">{formatDate(payment.paidAt)}</dd>
+            <dt className="text-fg-3">Método</dt>
+            <dd className="text-fg">{PAYMENT_METHOD_LABELS[payment.method]}</dd>
+            <dt className="text-fg-3">Cuenta</dt>
+            <dd className="text-fg">{payment.account ?? '—'}</dd>
+            <dt className="text-fg-3">Referencia</dt>
+            <dd className="text-fg">{payment.reference ?? '—'}</dd>
+            <dt className="text-fg-3">Cubre</dt>
+            <dd className="text-fg">
+              {formatDate(payment.periodStart)} a {formatDate(payment.periodEnd)}
+            </dd>
+            {payment.note && (
+              <>
+                <dt className="text-fg-3">Nota</dt>
+                <dd className="text-fg">{payment.note}</dd>
+              </>
+            )}
+          </dl>
+          <div className="flex justify-end">
+            <Button onClick={onClose}>Cerrar</Button>
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }

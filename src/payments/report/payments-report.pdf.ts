@@ -14,26 +14,26 @@ import {
   type PaymentsReportRow,
 } from './payments-report.model.js';
 
-const MARGIN = 36;
-const ROW_HEIGHT = 20;
+export const MARGIN = 36;
+export const ROW_HEIGHT = 20;
 const CELL_PADDING = 5;
 const FONT_SIZE = 8.5;
-const FOOTER_SPACE = 26;
+export const FOOTER_SPACE = 26;
 
-const BRAND_GREEN = '#16a34a';
-const INK = '#0f1b2d';
-const MUTED = '#64748b';
+export const BRAND_GREEN = '#16a34a';
+export const INK = '#0f1b2d';
+export const MUTED = '#64748b';
 const LINE = '#e2e8f0';
 const STRIPE = '#f8fafc';
-const HEAD_BG = '#0f1b2d';
-const TILE_BG = '#f1f5f9';
+export const HEAD_BG = '#0f1b2d';
+export const TILE_BG = '#f1f5f9';
 
-const regularFont = Buffer.from(INTER_REGULAR_WOFF_BASE64, 'base64');
-const boldFont = Buffer.from(INTER_BOLD_WOFF_BASE64, 'base64');
-const logo = Buffer.from(LOGO_PNG_BASE64, 'base64');
-const LOGO_RATIO = 659 / 120;
+export const regularFont = Buffer.from(INTER_REGULAR_WOFF_BASE64, 'base64');
+export const boldFont = Buffer.from(INTER_BOLD_WOFF_BASE64, 'base64');
+export const logo = Buffer.from(LOGO_PNG_BASE64, 'base64');
+export const LOGO_RATIO = 659 / 120;
 
-interface Column<T> {
+export interface Column<T> {
   header: string;
   weight: number;
   align: 'left' | 'right' | 'center';
@@ -199,12 +199,12 @@ export function renderPaymentsPdf(report: PaymentsReport): Promise<Buffer> {
   return done;
 }
 
-function columnWidths<T>(columns: Column<T>[], total: number): number[] {
+export function columnWidths<T>(columns: Column<T>[], total: number): number[] {
   const weights = columns.reduce((sum, c) => sum + c.weight, 0);
   return columns.map((c) => (c.weight / weights) * total);
 }
 
-function ensureRoom(
+export function ensureRoom(
   doc: PDFKit.PDFDocument,
   y: number,
   needed: number,
@@ -346,7 +346,7 @@ function drawTiles(
   return y + height + 16;
 }
 
-function drawSectionTitle(
+export function drawSectionTitle(
   doc: PDFKit.PDFDocument,
   title: string,
   y: number,
@@ -355,7 +355,7 @@ function drawSectionTitle(
   return y + 18;
 }
 
-function drawTable<T>(
+export function drawTable<T>(
   doc: PDFKit.PDFDocument,
   columns: Column<T>[],
   rows: T[],
@@ -404,7 +404,7 @@ function drawHead<T>(
   return y + ROW_HEIGHT + 2;
 }
 
-function drawRow<T>(
+export function drawRow<T>(
   doc: PDFKit.PDFDocument,
   columns: Column<T>[],
   widths: number[],

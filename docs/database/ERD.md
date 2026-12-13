@@ -477,6 +477,13 @@ en las renovaciones y se borra al cambiar de plan."
     DateTime periodStart
     DateTime periodEnd
     String planName "Nombre del plan al pagar (el plan puede cambiar después)."
+    Int courts "opcional · Desglose del cobro al pagar (por mes, en COP); `totalDue` es lo que correspondía pagar por todos los meses.
+Los pagos anteriores al desglose quedan en 0 y sin canchas."
+    Int planMonthly
+    Int salesModuleMonthly
+    Int discountMonthly
+    String discountLabel "opcional · Descuento aplicado en texto, ej. «10 %» o «Cliente nuevo»."
+    Int totalDue
     String note "opcional"
     String createdById "opcional · Super admin que lo registró (sin llave foránea: el dato sobrevive si se borra la cuenta)."
     DateTime createdAt
