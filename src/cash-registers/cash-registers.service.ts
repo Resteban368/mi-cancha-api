@@ -44,7 +44,9 @@ type ExpenseRecord = Prisma.CashShiftExpenseGetPayload<{
 
 const shiftInclude = {
   employee: { select: { name: true } },
-  session: { select: { registerId: true, register: { select: { name: true } } } },
+  session: {
+    select: { registerId: true, register: { select: { name: true } } },
+  },
   expenses: { include: expenseInclude, orderBy: { createdAt: 'desc' } },
   movements: { orderBy: { createdAt: 'desc' } },
 } satisfies Prisma.CashShiftInclude;
@@ -85,7 +87,9 @@ export class CashRegistersService {
     const businessId = await this.businesses.requireSalesModule(ownerId);
     const registers = await this.prisma.cashRegister.findMany({
       where: { businessId },
-      include: { sessions: { where: { closedAt: null }, select: { id: true } } },
+      include: {
+        sessions: { where: { closedAt: null }, select: { id: true } },
+      },
       orderBy: { name: 'asc' },
     });
     return registers.map((r) => ({
@@ -111,7 +115,12 @@ export class CashRegistersService {
     const register = await this.prisma.cashRegister.create({
       data: { businessId, name: dto.name },
     });
-    return { id: register.id, name: register.name, isActive: register.isActive, open: false };
+    return {
+      id: register.id,
+      name: register.name,
+      isActive: register.isActive,
+      open: false,
+    };
   }
 
   async updateRegister(
@@ -141,7 +150,9 @@ export class CashRegistersService {
     const register = await this.prisma.cashRegister.update({
       where: { id },
       data: { name: dto.name, isActive: dto.isActive },
-      include: { sessions: { where: { closedAt: null }, select: { id: true } } },
+      include: {
+        sessions: { where: { closedAt: null }, select: { id: true } },
+      },
     });
     return {
       id: register.id,
@@ -282,7 +293,8 @@ export class CashRegistersService {
           include: shiftInclude,
         })
       : null;
-    if (!shift) throw new ConflictException('No hay un turno activo en esa caja');
+    if (!shift)
+      throw new ConflictException('No hay un turno activo en esa caja');
     if (shift.employeeId !== employee.id) {
       throw new ForbiddenException(
         'Esta caja la tiene otro cajero: solo quien la abrió o la retomó la puede cerrar',
@@ -361,7 +373,9 @@ export class CashRegistersService {
     const businessId = await this.businesses.requireSalesModule(ownerId);
     const [shift, supplier, method, employee] = await Promise.all([
       this.requireActiveShift(businessId, dto.registerId),
-      this.prisma.supplier.findFirst({ where: { id: dto.supplierId, businessId } }),
+      this.prisma.supplier.findFirst({
+        where: { id: dto.supplierId, businessId },
+      }),
       this.catalogs.resolvePaymentMethod(dto.method),
       this.employees.verifyCredentials(businessId, dto.documentId, dto.pin),
     ]);
@@ -423,12 +437,32 @@ export class CashRegistersService {
     dto: CreateShiftMovementDto,
   ): Promise<CashShiftMovementDto> {
     const businessId = await this.businesses.requireSalesModule(ownerId);
-    const [shift, employee] = await Promise.all([
-      this.requireActiveShift(businessId, dto.registerId),
-      this.employees.verifyCredentials(businessId, dto.documentId, dto.pin),
-    ]);
-    if (shift.employeeId !== employee.id) {
-      throw new ForbiddenException('Esta caja la tiene otro cajero');
+    const shift = await this.requireActiveShift(businessId, dto.registerId);
+    const hasCredentials =
+      dto.documentId !== undefined || dto.pin !== undefined;
+    let actorName: string;
+    if (hasCredentials) {
+      if (dto.documentId === undefined || dto.pin === undefined) {
+        throw new BadRequestException('Indica la cédula y el PIN del cajero');
+      }
+      const employee = await this.employees.verifyCredentials(
+        businessId,
+        dto.documentId,
+        dto.pin,
+      );
+      if (shift.employeeId !== employee.id) {
+        throw new ForbiddenException('Esta caja la tiene otro cajero');
+      }
+      actorName = employee.name;
+    } else if (dto.type === CashMovementType.RETIRO) {
+      // Recogida hecha por el administrador: sin PIN, queda a su nombre.
+      const admin = await this.prisma.user.findUnique({
+        where: { id: ownerId },
+        select: { displayName: true },
+      });
+      actorName = `${admin?.displayName ?? 'Administrador'} (administrador)`;
+    } else {
+      throw new BadRequestException('Indica la cédula y el PIN del cajero');
     }
     const movement = await this.prisma.cashShiftMovement.create({
       data: {
@@ -438,7 +472,7 @@ export class CashRegistersService {
         amount: dto.amount,
         reason: dto.reason,
         createdById: ownerId,
-        createdByName: employee.name,
+        createdByName: actorName,
       },
     });
     return toMovementDto(movement);
@@ -547,8 +581,15 @@ export class CashRegistersService {
       expectedCash:
         shift.expectedCash !== null
           ? Number(shift.expectedCash)
-          : expectedCash(openingCash, methods, totals.cash, moves.in, moves.out),
-      countedCash: shift.countedCash === null ? null : Number(shift.countedCash),
+          : expectedCash(
+              openingCash,
+              methods,
+              totals.cash,
+              moves.in,
+              moves.out,
+            ),
+      countedCash:
+        shift.countedCash === null ? null : Number(shift.countedCash),
       difference: shift.difference === null ? null : Number(shift.difference),
       expenses: shift.expenses.map(toExpenseDto),
       expensesTotal: totals.total,
@@ -559,14 +600,18 @@ export class CashRegistersService {
     };
   }
 
-  private async toSessionDto(s: SessionRecord): Promise<CashRegisterSessionDto> {
+  private async toSessionDto(
+    s: SessionRecord,
+  ): Promise<CashRegisterSessionDto> {
     return {
       id: s.id,
       registerId: s.registerId,
       registerName: s.register.name,
       openedAt: s.openedAt,
       closedAt: s.closedAt,
-      shifts: await Promise.all(s.shifts.map((shift) => this.toShiftDto(shift))),
+      shifts: await Promise.all(
+        s.shifts.map((shift) => this.toShiftDto(shift)),
+      ),
     };
   }
 }

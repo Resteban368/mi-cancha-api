@@ -144,9 +144,25 @@ export class CreateShiftExpenseDto extends EmployeeCredentialsDto {
   concept: string;
 }
 
-export class CreateShiftMovementDto extends EmployeeCredentialsDto {
+export class CreateShiftMovementDto {
   @IsUUID()
   registerId: string;
+
+  /**
+   * Cédula y PIN del cajero del turno. Solo el RETIRO (la recogida de dinero)
+   * puede omitirlos: entonces lo registra el administrador, que no necesita
+   * PIN. Un ingreso siempre los pide.
+   */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @Matches(DOCUMENT_PATTERN)
+  documentId?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(PIN_PATTERN)
+  pin?: string;
 
   /** INGRESO = se agrega efectivo; RETIRO = se saca efectivo. */
   @ApiProperty({ enum: CashMovementType })

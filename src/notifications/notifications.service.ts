@@ -50,16 +50,16 @@ const SEND_TIMEOUT_MS = 3_000;
 function toNotificationDto(
   origin: string,
   row: {
-  id: string;
-  type: NotificationType;
-  title: string;
-  body: string;
-  url: string | null;
-  imageId: string | null;
-  data: Prisma.JsonValue;
-  readAt: Date | null;
-  createdAt: Date;
-},
+    id: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+    url: string | null;
+    imageId: string | null;
+    data: Prisma.JsonValue;
+    readAt: Date | null;
+    createdAt: Date;
+  },
 ): NotificationDto {
   return {
     id: row.id,
@@ -72,6 +72,17 @@ function toNotificationDto(
     readAt: row.readAt,
     createdAt: row.createdAt,
   };
+}
+
+/** Qué avisar cuando la caja se acerca al tope de efectivo. */
+export interface CashLimitNotice {
+  businessId: string;
+  level: 'WARNING' | 'REACHED';
+  cash: number;
+  limit: number;
+  percent: number;
+  registerId: string | null;
+  registerName: string | null;
 }
 
 @Injectable()
@@ -160,33 +171,91 @@ export class NotificationsService {
     const body = `${reservation.customerName} · ${courts} · ${this.when(reservation.start)}`;
     const url = '/negocio/reservas';
 
-    // Queda en la bandeja del dueño aunque no tenga el push activado.
+    await this.deliver(business.ownerId, {
+      type: NotificationType.NEW_RESERVATION,
+      title,
+      body,
+      url,
+      tag: `reserva-${reservation.id}`,
+      data: { reservationId: reservation.id },
+    });
+  }
+
+  /**
+   * Avisa al dueño que la caja está por llegar (o llegó) al tope de efectivo.
+   * Nunca lanza error: el cobro que lo causó ya está guardado.
+   */
+  async notifyCashLimit(info: CashLimitNotice): Promise<void> {
+    try {
+      const business = await this.prisma.business.findUnique({
+        where: { id: info.businessId },
+        select: { ownerId: true },
+      });
+      if (!business) return;
+      const money = (n: number) => `$${Math.round(n).toLocaleString('es-CO')}`;
+      const where = info.registerName ? `${info.registerName} ` : 'La caja ';
+      const reached = info.level === 'REACHED';
+      await this.deliver(business.ownerId, {
+        type: NotificationType.CASH_LIMIT,
+        title: reached ? 'Caja en el tope' : 'Caja casi en el tope',
+        body: reached
+          ? `${where}llegó al tope de ${money(info.limit)}. No se aceptan más cobros en efectivo hasta hacer una recogida.`
+          : `${where}lleva ${money(info.cash)} de ${money(info.limit)} (${info.percent}%). Haz una recogida pronto.`,
+        url: '/negocio/caja',
+        tag: `tope-${info.registerId ?? 'caja'}`,
+        data: {
+          level: info.level,
+          cash: info.cash,
+          limit: info.limit,
+          registerId: info.registerId,
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo notificar el tope de caja ${info.businessId}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** Deja el aviso en la bandeja del usuario y, si tiene push activo, lo envía. */
+  private async deliver(
+    userId: string,
+    message: {
+      type: NotificationType;
+      title: string;
+      body: string;
+      url: string;
+      tag: string;
+      data: Record<string, unknown>;
+    },
+  ): Promise<void> {
+    // Queda en la bandeja aunque no tenga el push activado.
     const notification = await this.prisma.notification.create({
       data: {
-        userId: business.ownerId,
-        type: NotificationType.NEW_RESERVATION,
-        title,
-        body,
-        url,
-        data: { reservationId: reservation.id },
+        userId,
+        type: message.type,
+        title: message.title,
+        body: message.body,
+        url: message.url,
+        data: message.data as Prisma.InputJsonValue,
       },
       select: { id: true },
     });
 
     const subscriptions = await this.prisma.pushSubscription.findMany({
-      where: { userId: business.ownerId },
+      where: { userId },
       select: { endpoint: true, p256dh: true, auth: true },
     });
     if (subscriptions.length === 0) return;
 
     const { expiredEndpoints } = await this.push.send(subscriptions, {
-      title,
-      body,
-      url,
-      tag: `reserva-${reservation.id}`,
+      title: message.title,
+      body: message.body,
+      url: message.url,
+      tag: message.tag,
       data: {
-        type: NotificationType.NEW_RESERVATION,
-        reservationId: reservation.id,
+        ...message.data,
+        type: message.type,
         notificationId: notification.id,
       },
     });
@@ -287,11 +356,14 @@ export class NotificationsService {
         where: { id: dto.imageId },
         select: { id: true },
       });
-      if (!image) throw new BadRequestException('La imagen del aviso no existe');
+      if (!image)
+        throw new BadRequestException('La imagen del aviso no existe');
     }
     const ids = dto.businessIds ?? [];
     if (!dto.all && ids.length === 0) {
-      throw new BadRequestException('Elige al menos un negocio o envía a todos');
+      throw new BadRequestException(
+        'Elige al menos un negocio o envía a todos',
+      );
     }
 
     const owners = await this.prisma.business.findMany({
@@ -300,10 +372,14 @@ export class NotificationsService {
     });
     const businesses = owners.length;
     if (!dto.all && businesses !== ids.length) {
-      throw new BadRequestException('Alguno de los negocios elegidos no existe');
+      throw new BadRequestException(
+        'Alguno de los negocios elegidos no existe',
+      );
     }
     // Las cuentas bloqueadas no pueden entrar: ni bandeja ni push.
-    const ownerIds = owners.filter((o) => !o.owner.bannedAt).map((o) => o.ownerId);
+    const ownerIds = owners
+      .filter((o) => !o.owner.bannedAt)
+      .map((o) => o.ownerId);
 
     const subscriptions = await this.prisma.pushSubscription.findMany({
       where: { userId: { in: ownerIds } },
@@ -361,7 +437,10 @@ export class NotificationsService {
         url,
         image: imageUrl,
         tag: `aviso-${broadcast.id}`,
-        data: { type: NotificationType.ADMIN_BROADCAST, broadcastId: broadcast.id },
+        data: {
+          type: NotificationType.ADMIN_BROADCAST,
+          broadcastId: broadcast.id,
+        },
       });
       delivered = result.delivered;
       await this.forgetExpired(result.expiredEndpoints);
@@ -402,7 +481,10 @@ export class NotificationsService {
     ]);
     const reads = await this.prisma.notification.groupBy({
       by: ['broadcastId'],
-      where: { broadcastId: { in: rows.map((r) => r.id) }, readAt: { not: null } },
+      where: {
+        broadcastId: { in: rows.map((r) => r.id) },
+        readAt: { not: null },
+      },
       _count: { _all: true },
     });
     const read = new Map(reads.map((r) => [r.broadcastId, r._count._all]));
@@ -412,7 +494,9 @@ export class NotificationsService {
         title: r.title,
         body: r.body,
         url: r.url,
-        imageUrl: r.imageId ? notificationImageUrl(this.origin, r.imageId) : null,
+        imageUrl: r.imageId
+          ? notificationImageUrl(this.origin, r.imageId)
+          : null,
         scope: r.scope,
         sentByLabel: r.sentByLabel,
         targeted: r.targeted,
@@ -431,7 +515,9 @@ export class NotificationsService {
   private when(start: Date): string {
     const sign = this.utcOffset.startsWith('-') ? -1 : 1;
     const [h, m] = this.utcOffset.slice(1).split(':').map(Number);
-    const local = new Date(start.getTime() + sign * (h * 60 + (m || 0)) * 60_000);
+    const local = new Date(
+      start.getTime() + sign * (h * 60 + (m || 0)) * 60_000,
+    );
     return new Intl.DateTimeFormat('es-CO', {
       timeZone: 'UTC',
       weekday: 'short',

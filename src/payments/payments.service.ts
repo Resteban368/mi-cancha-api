@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { BusinessesService } from '../businesses/businesses.service.js';
+import { CashLimitService } from '../cash-limit/cash-limit.service.js';
 import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -35,6 +36,7 @@ export class PaymentsService {
     private readonly businesses: BusinessesService,
     private readonly catalogs: CatalogsService,
     private readonly cashRegisters: CashRegistersService,
+    private readonly cashLimit: CashLimitService,
   ) {}
 
   async findAll(
@@ -148,6 +150,12 @@ export class PaymentsService {
       businessId,
       dto.registerId,
     );
+    // Con la caja en el tope no se aceptan más cobros en efectivo.
+    const limitBefore = await this.cashLimit.assertCanCollect(
+      businessId,
+      registerId,
+      method.code,
+    );
 
     const payment = await this.prisma.$transaction(async (tx) => {
       const created = await tx.payment.create({
@@ -171,6 +179,7 @@ export class PaymentsService {
       }
       return created;
     });
+    await this.cashLimit.afterCollect(businessId, registerId, limitBefore);
     return this.toDto(businessId, payment);
   }
 

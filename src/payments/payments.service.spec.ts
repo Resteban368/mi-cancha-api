@@ -5,6 +5,7 @@ import {
   PrismaMock,
 } from '../../test/support/prisma-mock.js';
 import { BusinessesService } from '../businesses/businesses.service.js';
+import { CashLimitService } from '../cash-limit/cash-limit.service.js';
 import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import { PaymentConcept, PaymentStatus } from '../generated/prisma/enums.js';
@@ -51,11 +52,17 @@ describe('PaymentsService', () => {
   let prisma: PrismaMock;
   const catalogs = { resolvePaymentMethod: vi.fn() };
   const cashRegisters = { resolveActiveRegisterId: vi.fn() };
+  const cashLimit = {
+    assertCanCollect: vi.fn(),
+    afterCollect: vi.fn(),
+  };
 
   beforeEach(async () => {
     prisma = createPrismaMock();
     catalogs.resolvePaymentMethod.mockReset();
     cashRegisters.resolveActiveRegisterId.mockReset().mockResolvedValue(null);
+    cashLimit.assertCanCollect.mockReset().mockResolvedValue(null);
+    cashLimit.afterCollect.mockReset().mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
       providers: [
         PaymentsService,
@@ -66,12 +73,60 @@ describe('PaymentsService', () => {
         },
         { provide: CatalogsService, useValue: catalogs },
         { provide: CashRegistersService, useValue: cashRegisters },
+        { provide: CashLimitService, useValue: cashLimit },
       ],
     }).compile();
     service = moduleRef.get(PaymentsService);
   });
 
   describe('create', () => {
+    it('con la caja en el tope no registra el cobro en efectivo', async () => {
+      catalogs.resolvePaymentMethod.mockResolvedValue(cash);
+      cashRegisters.resolveActiveRegisterId.mockResolvedValue('reg-1');
+      cashLimit.assertCanCollect.mockRejectedValue(
+        new ConflictException('La caja llegó al tope'),
+      );
+
+      await expect(
+        service.create('owner-1', {
+          customerName: 'Camilo',
+          amount: 50_000,
+          method: 'EFECTIVO',
+          concept: PaymentConcept.TOTAL,
+        }),
+      ).rejects.toThrow(ConflictException);
+
+      expect(cashLimit.assertCanCollect).toHaveBeenCalledWith(
+        'biz-1',
+        'reg-1',
+        'EFECTIVO',
+      );
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+      expect(cashLimit.afterCollect).not.toHaveBeenCalled();
+    });
+
+    it('al cobrar avisa si la caja subió de nivel', async () => {
+      catalogs.resolvePaymentMethod.mockResolvedValue(cash);
+      cashRegisters.resolveActiveRegisterId.mockResolvedValue('reg-1');
+      cashLimit.assertCanCollect.mockResolvedValue('OK');
+      prisma.payment.create.mockImplementation(({ data }) =>
+        storedPayment({ ...data, method: { code: cash.code } }),
+      );
+
+      await service.create('owner-1', {
+        customerName: 'Camilo',
+        amount: 50_000,
+        method: 'EFECTIVO',
+        concept: PaymentConcept.TOTAL,
+      });
+
+      expect(cashLimit.afterCollect).toHaveBeenCalledWith(
+        'biz-1',
+        'reg-1',
+        'OK',
+      );
+    });
+
     it('registra el pago aprobado y descarta la referencia en efectivo', async () => {
       catalogs.resolvePaymentMethod.mockResolvedValue(cash);
       prisma.payment.create.mockImplementation(({ data }) =>

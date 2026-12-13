@@ -166,9 +166,7 @@ describe('CashRegistersService', () => {
         shifts: [],
       });
       prisma.cashShift.findFirst.mockResolvedValue({ countedCash: 72_500 });
-      prisma.cashShift.create.mockResolvedValue(
-        shift({ openingCash: 72_500 }),
-      );
+      prisma.cashShift.create.mockResolvedValue(shift({ openingCash: 72_500 }));
 
       const dto = await service.openShift('owner-1', {
         registerId: 'reg-1',
@@ -364,6 +362,59 @@ describe('CashRegistersService', () => {
           data: expect.objectContaining({ shiftId: 'shift-1' }),
         }),
       );
+    });
+
+    describe('recogida del administrador (sin PIN)', () => {
+      beforeEach(() => {
+        prisma.user.findUnique.mockResolvedValue({ displayName: 'Esteban' });
+        prisma.cashShiftMovement.create.mockImplementation(({ data }) => ({
+          id: 'mov-2',
+          createdAt: new Date(),
+          voidedAt: null,
+          voidReason: null,
+          ...data,
+        }));
+      });
+
+      it('el retiro sin cédula ni PIN queda a nombre del administrador', async () => {
+        await service.addMovement('owner-1', {
+          registerId: 'reg-1',
+          type: 'RETIRO' as never,
+          amount: 500_000,
+          reason: 'Recogida por tope',
+        });
+
+        expect(employees.verifyCredentials).not.toHaveBeenCalled();
+        expect(
+          prisma.cashShiftMovement.create.mock.calls[0][0].data,
+        ).toMatchObject({
+          shiftId: 'shift-1',
+          createdByName: 'Esteban (administrador)',
+        });
+      });
+
+      it('un ingreso sin PIN sí se rechaza', async () => {
+        await expect(
+          service.addMovement('owner-1', {
+            registerId: 'reg-1',
+            type: 'INGRESO' as never,
+            amount: 10_000,
+            reason: 'Cambio',
+          }),
+        ).rejects.toThrow(BadRequestException);
+      });
+
+      it('con solo uno de los dos datos del cajero se rechaza', async () => {
+        await expect(
+          service.addMovement('owner-1', {
+            registerId: 'reg-1',
+            documentId: '123',
+            type: 'RETIRO' as never,
+            amount: 10_000,
+            reason: 'Recogida',
+          }),
+        ).rejects.toThrow(BadRequestException);
+      });
     });
   });
 });

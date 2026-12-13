@@ -144,6 +144,54 @@ describe('NotificationsService', () => {
     await expect(service.notifyNewReservation(reservation())).resolves.toBeUndefined();
   });
 
+  describe('tope de efectivo de la caja', () => {
+    const notice = (over = {}) => ({
+      businessId: 'biz-1',
+      level: 'WARNING' as const,
+      cash: 1_800_000,
+      limit: 2_000_000,
+      percent: 90,
+      registerId: null,
+      registerName: null,
+      ...over,
+    });
+
+    it('al acercarse avisa cuánto lleva y deja el aviso en la bandeja', async () => {
+      prisma.pushSubscription.findMany.mockResolvedValue([sub('a')]);
+      await service.notifyCashLimit(notice());
+
+      expect(prisma.notification.create.mock.calls[0][0].data).toMatchObject({
+        userId: 'owner-1',
+        type: 'CASH_LIMIT',
+        title: 'Caja casi en el tope',
+        url: '/negocio/caja',
+      });
+      const [, message] = push.send.mock.calls[0];
+      expect(message.body).toContain('1.800.000');
+      expect(message.body).toContain('2.000.000');
+      expect(message.body).toContain('90%');
+      expect(message.data).toMatchObject({ type: 'CASH_LIMIT', level: 'WARNING' });
+    });
+
+    it('al llegar al tope lo dice y nombra la caja', async () => {
+      prisma.pushSubscription.findMany.mockResolvedValue([]);
+      await service.notifyCashLimit(
+        notice({ level: 'REACHED', cash: 2_050_000, registerName: 'Caja 2' }),
+      );
+
+      const data = prisma.notification.create.mock.calls[0][0].data;
+      expect(data.title).toBe('Caja en el tope');
+      expect(data.body).toContain('Caja 2');
+      expect(data.body).toContain('recogida');
+    });
+
+    it('si falla el envío no lanza error', async () => {
+      prisma.pushSubscription.findMany.mockResolvedValue([sub('a')]);
+      push.send.mockRejectedValue(new Error('caído'));
+      await expect(service.notifyCashLimit(notice())).resolves.toBeUndefined();
+    });
+  });
+
   describe('aviso del super admin', () => {
     const ADMIN = 'sa-1';
     const subs = [

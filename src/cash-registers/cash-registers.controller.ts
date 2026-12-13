@@ -65,7 +65,9 @@ export class CashRegistersController {
   }
 
   @Get(':id/current')
-  @ApiOperation({ summary: 'Turno activo de esa caja, con lo cobrado hasta ahora' })
+  @ApiOperation({
+    summary: 'Turno activo de esa caja, con lo cobrado hasta ahora',
+  })
   current(
     @CurrentUser() user: AuthPayload,
     @Param('id', ParseUUIDPipe) id: string,

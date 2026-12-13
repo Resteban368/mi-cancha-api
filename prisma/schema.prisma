@@ -176,6 +176,11 @@ model Business {
   salesModuleEnabledAt DateTime?
   /// Caja compartida (clásica, sin cajeros) o varias cajas con cajero y PIN propio.
   cashMode             CashMode  @default(UNICA)
+  /// Tope de efectivo por caja (o turno): al llegar a él no se aceptan más cobros en efectivo
+  /// hasta que se haga una recogida (retiro). null = sin tope.
+  cashLimit            Decimal?  @db.Decimal(12, 2)
+  /// % del tope en que se avisa que ya casi se llega (1-99).
+  cashLimitWarnPercent Int       @default(90)
   /// Ciudad (municipio de Colombia); de ella sale el departamento. Obligatoria al crear el negocio
   /// (los anteriores a este campo quedan en null hasta que la completen).
   cityId               String?
@@ -1114,6 +1119,8 @@ model PushSubscription {
 enum NotificationType {
   NEW_RESERVATION
   ADMIN_BROADCAST
+  /// La caja está por llegar (o llegó) al tope de efectivo.
+  CASH_LIMIT
 }
 
 /// Aviso que el super admin envió a los negocios: el historial del panel.

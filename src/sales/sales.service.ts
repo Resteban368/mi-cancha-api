@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BusinessesService } from '../businesses/businesses.service.js';
+import { CashLimitService } from '../cash-limit/cash-limit.service.js';
 import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import { dayRange } from '../common/utils/day-range.js';
@@ -89,6 +90,7 @@ export class SalesService {
     private readonly businesses: BusinessesService,
     private readonly catalogs: CatalogsService,
     private readonly cashRegisters: CashRegistersService,
+    private readonly cashLimit: CashLimitService,
     config: ConfigService,
   ) {
     this.utcOffset = config.getOrThrow<string>('APP_UTC_OFFSET');
@@ -350,6 +352,15 @@ export class SalesService {
           dto.payment.registerId,
         )
       : null;
+    // Con la caja en el tope no se aceptan más cobros en efectivo.
+    const limitBefore =
+      method && total > 0
+        ? await this.cashLimit.assertCanCollect(
+            businessId,
+            registerId,
+            method.code,
+          )
+        : null;
     const actor = await this.prisma.user.findUnique({
       where: { id: actorId },
       select: { displayName: true },
@@ -424,6 +435,7 @@ export class SalesService {
         include: saleInclude,
       });
     });
+    await this.cashLimit.afterCollect(businessId, registerId, limitBefore);
     return toSaleDto(sale);
   }
 

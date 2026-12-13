@@ -22,6 +22,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { RefundsModule } from './refunds/refunds.module.js';
 import { CouponsModule } from './coupons/coupons.module.js';
 import { SalesModule } from './sales/sales.module.js';
+import { CashLimitModule } from './cash-limit/cash-limit.module.js';
 import { CashModule } from './cash/cash.module.js';
 import { CashRegistersModule } from './cash-registers/cash-registers.module.js';
 import { EmployeesModule } from './employees/employees.module.js';
@@ -92,6 +93,7 @@ const STATIC_OPTIONS = {
     SalesModule,
     CouponsModule,
     CashModule,
+    CashLimitModule,
     CashRegistersModule,
     EmployeesModule,
     InventoryModule,

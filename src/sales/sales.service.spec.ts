@@ -10,6 +10,7 @@ import {
   PrismaMock,
 } from '../../test/support/prisma-mock.js';
 import { BusinessesService } from '../businesses/businesses.service.js';
+import { CashLimitService } from '../cash-limit/cash-limit.service.js';
 import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import {
@@ -72,12 +73,18 @@ describe('SalesService', () => {
     resolvePresentationUnitId: vi.fn(),
   };
   const cashRegisters = { resolveActiveRegisterId: vi.fn() };
+  const cashLimit = {
+    assertCanCollect: vi.fn(),
+    afterCollect: vi.fn(),
+  };
 
   beforeEach(async () => {
     prisma = createPrismaMock();
     catalogs.resolvePaymentMethod.mockReset().mockResolvedValue(cash);
     catalogs.resolvePresentationUnitId.mockReset().mockResolvedValue('u-und');
     cashRegisters.resolveActiveRegisterId.mockReset().mockResolvedValue(null);
+    cashLimit.assertCanCollect.mockReset().mockResolvedValue(null);
+    cashLimit.afterCollect.mockReset().mockResolvedValue(undefined);
     catalog([water, drink]);
     // Caja abierta, salvo que el test diga otra cosa.
     prisma.cashSession.count.mockResolvedValue(1);
@@ -94,6 +101,7 @@ describe('SalesService', () => {
         },
         { provide: CatalogsService, useValue: catalogs },
         { provide: CashRegistersService, useValue: cashRegisters },
+        { provide: CashLimitService, useValue: cashLimit },
         {
           provide: ConfigService,
           useValue: { getOrThrow: () => '-05:00' },
@@ -217,6 +225,50 @@ describe('SalesService', () => {
         reference: null,
       });
       expect(prisma.reservation.update).not.toHaveBeenCalled();
+    });
+
+    it('con la caja en el tope rechaza la venta en efectivo sin tocar el stock', async () => {
+      catalog([water]);
+      cashLimit.assertCanCollect.mockRejectedValue(
+        new ConflictException('La caja llegó al tope'),
+      );
+
+      await expect(
+        service.createSale(
+          'owner-1',
+          {
+            items: [{ productId: water.id, quantity: 2 }],
+            payment: { method: 'EFECTIVO' },
+          },
+          'owner-1',
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      expect(cashLimit.assertCanCollect).toHaveBeenCalledWith(
+        'biz-1',
+        null,
+        'EFECTIVO',
+      );
+      expect(prisma.sale.create).not.toHaveBeenCalled();
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('un consumo sin cobrar no mira el tope', async () => {
+      prisma.reservation.findFirst.mockResolvedValue({
+        id: 'res-1',
+        status: ReservationStatus.CONFIRMED,
+        customerName: 'Juan',
+      });
+      catalog([water]);
+      await service.createSale(
+        'owner-1',
+        {
+          reservationId: 'res-1',
+          items: [{ productId: water.id, quantity: 1 }],
+        },
+        'owner-1',
+      );
+      expect(cashLimit.assertCanCollect).not.toHaveBeenCalled();
     });
 
     it('consumo cobrado ya: el pago queda en la reserva', async () => {

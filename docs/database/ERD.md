@@ -50,6 +50,9 @@ trigger de la base a partir del nombre al crear el negocio (nunca queda nulo)."
     Boolean salesModuleEnabled "Módulo de Ventas (productos, consumos, ventas sueltas y caja). Lo activa el super admin."
     DateTime salesModuleEnabledAt "opcional"
     CashMode cashMode "Caja compartida (clásica, sin cajeros) o varias cajas con cajero y PIN propio."
+    Decimal cashLimit "opcional · Tope de efectivo por caja (o turno): al llegar a él no se aceptan más cobros en efectivo
+hasta que se haga una recogida (retiro). null = sin tope."
+    Int cashLimitWarnPercent "% del tope en que se avisa que ya casi se llega (1-99)."
     String cityId FK "opcional · Ciudad (municipio de Colombia); de ella sale el departamento. Obligatoria al crear el negocio
 (los anteriores a este campo quedan en null hasta que la completen)."
     DateTime createdAt
@@ -1136,7 +1139,7 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 | `CashShiftCloseType` | `PARCIAL`, `FINAL` |
 | `StockMovementType` | `ENTRADA`, `AJUSTE`, `VENTA`, `ANULACION` |
 | `AuditCategory` | `ADMIN`, `SECURITY` |
-| `NotificationType` | `NEW_RESERVATION`, `ADMIN_BROADCAST` |
+| `NotificationType` | `NEW_RESERVATION`, `ADMIN_BROADCAST`, `CASH_LIMIT` |
 | `CouponRewardType` | `FREE_COURT`, `PERCENT` |
 | `CouponCardStatus` | `IN_PROGRESS`, `EARNED`, `REDEEMED` |
 
