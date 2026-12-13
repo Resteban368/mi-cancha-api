@@ -24,6 +24,7 @@ export const AUDIT_ACTIONS: AuditActionInfo[] = [
   admin('client.updated', 'Datos del cliente editados'),
   admin('user.players_deleted', 'Jugadores eliminados'),
   admin('client.owner_updated', 'Responsable del cliente editado'),
+  admin('client.support_access', 'Entró como el negocio (acceso de soporte)'),
   admin('client.deleted', 'Cliente eliminado'),
   admin('client.image_set', 'Foto del cliente cambiada'),
   admin('client.image_removed', 'Foto del cliente eliminada'),

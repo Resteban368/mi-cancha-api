@@ -11,6 +11,7 @@ import {
   BannedUsersService,
 } from './banned-users.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { NoImpersonation } from './no-impersonation.decorator.js';
 import { Public } from './public.decorator.js';
 
 describe('JwtAuthGuard', () => {
@@ -115,5 +116,77 @@ describe('JwtAuthGuard', () => {
       guard.canActivate(context(undefined, Controller.prototype.login).ctx),
     ).resolves.toBe(true);
     expect(accounts.getAccount).not.toHaveBeenCalled();
+  });
+
+  describe('acceso de soporte (token con imp)', () => {
+    const support = {
+      sub: 'neg-1',
+      role: UserRole.ADMIN_NEGOCIO,
+      imp: 'adm-1',
+    };
+
+    beforeEach(() => {
+      jwt.verifyAsync.mockResolvedValue(support);
+      accounts.getAccount.mockImplementation((id: string) =>
+        Promise.resolve(
+          id === 'adm-1'
+            ? { role: UserRole.SUPER_ADMIN, bannedAt: null }
+            : { role: UserRole.ADMIN_NEGOCIO, bannedAt: null },
+        ),
+      );
+    });
+
+    it('deja pasar mientras quien entró siga siendo super admin', async () => {
+      const { ctx, request } = context('Bearer soporte');
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(request.user).toEqual(support);
+    });
+
+    it('lo corta si el admin ya no existe, está bloqueado o dejó de ser super admin', async () => {
+      for (const admin of [
+        null,
+        { role: UserRole.SUPER_ADMIN, bannedAt: new Date() },
+        { role: UserRole.ADMIN_NEGOCIO, bannedAt: null },
+      ]) {
+        accounts.getAccount.mockImplementation((id: string) =>
+          Promise.resolve(
+            id === 'adm-1'
+              ? admin
+              : { role: UserRole.ADMIN_NEGOCIO, bannedAt: null },
+          ),
+        );
+        await expect(
+          guard.canActivate(context('Bearer soporte').ctx),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+      }
+    });
+
+    it('no puede usar los endpoints marcados con NoImpersonation', async () => {
+      class Controller {
+        @NoImpersonation()
+        changePassword() {}
+      }
+      await expect(
+        guard.canActivate(
+          context('Bearer soporte', Controller.prototype.changePassword).ctx,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('un token normal sí usa los endpoints marcados', async () => {
+      jwt.verifyAsync.mockResolvedValue({
+        sub: 'neg-1',
+        role: UserRole.ADMIN_NEGOCIO,
+      });
+      class Controller {
+        @NoImpersonation()
+        changePassword() {}
+      }
+      await expect(
+        guard.canActivate(
+          context('Bearer normal', Controller.prototype.changePassword).ctx,
+        ),
+      ).resolves.toBe(true);
+    });
   });
 });

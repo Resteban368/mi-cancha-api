@@ -8,6 +8,7 @@ import { ClientCustomers } from '../components/ClientCustomers';
 import { ClientLocationMap } from '../components/ClientLocationMap';
 import { ClientModules } from '../components/ClientModules';
 import { ClientOnlineBooking } from '../components/ClientOnlineBooking';
+import { ClientSupportAccess } from '../components/ClientSupportAccess';
 import { NewReservationModal } from '../components/NewReservation';
 import { CancelReservationModal, RefundsCard } from '../components/ReservationCancel';
 import { ArrowLeftIcon, EditIcon, MapPinIcon, PlusIcon, TrashIcon } from '../components/icons';
@@ -345,6 +346,8 @@ function ClientDetailView({
         </Card>
         <RefundsCard clientId={data.id} version={version} />
       </div>
+
+      <ClientSupportAccess clientId={data.id} />
 
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/40 bg-surface px-5 py-4">
         <div>

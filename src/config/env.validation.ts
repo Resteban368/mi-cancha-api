@@ -42,6 +42,11 @@ export class EnvironmentVariables {
   @IsInt()
   REFRESH_TOKEN_DAYS: number = 30;
 
+  /** Origen de la app web del negocio, a donde lleva el «entrar como negocio» del panel admin. */
+  @IsOptional()
+  @IsString()
+  NEGOCIO_APP_URL: string = 'https://negocio.micanchaapp.com';
+
   /** Desfase horario del negocio, p. ej. -05:00 para Colombia. */
   @Matches(/^[+-]\d{2}:\d{2}$/)
   APP_UTC_OFFSET: string = '-05:00';

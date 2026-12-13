@@ -12,6 +12,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { AuthPayload } from '../common/auth/auth-payload.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { Roles } from '../common/auth/roles.decorator.js';
+import { NoImpersonation } from '../common/auth/no-impersonation.decorator.js';
 import { Public } from '../common/auth/public.decorator.js';
 import { UserRole } from '../generated/prisma/enums.js';
 import { AuthService } from './auth.service.js';
@@ -126,6 +127,7 @@ export class AuthController {
   }
 
   @Put('password')
+  @NoImpersonation()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
   @Roles([UserRole.ADMIN_NEGOCIO, UserRole.SUPER_ADMIN])

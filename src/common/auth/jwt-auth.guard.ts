@@ -1,14 +1,17 @@
 import {
   CanActivate,
+  ForbiddenException,
   ExecutionContext,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { UserRole } from '../../generated/prisma/enums.js';
 import type { AuthPayload } from './auth-payload.js';
 import { accountBanned, BannedUsersService } from './banned-users.service.js';
 import type { AuthenticatedRequest } from './current-user.decorator.js';
+import { NO_IMPERSONATION_KEY } from './no-impersonation.decorator.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
 
 /**
@@ -56,7 +59,32 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token inválido: el rol no coincide');
     }
 
+    if (payload.imp) await this.assertSupportSession(payload, context);
+
     request.user = payload;
     return true;
+  }
+
+  /**
+   * Acceso de soporte: quien entró debe seguir siendo un super admin activo,
+   * y no puede tocar las credenciales de la cuenta del negocio.
+   */
+  private async assertSupportSession(
+    payload: AuthPayload,
+    context: ExecutionContext,
+  ): Promise<void> {
+    const admin = await this.accounts.getAccount(payload.imp as string);
+    if (!admin || admin.bannedAt || admin.role !== UserRole.SUPER_ADMIN) {
+      throw new UnauthorizedException('El acceso de soporte ya no es válido');
+    }
+    const forbidden = this.reflector.getAllAndOverride<boolean>(
+      NO_IMPERSONATION_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (forbidden) {
+      throw new ForbiddenException(
+        'Esta acción no está disponible en el acceso de soporte',
+      );
+    }
   }
 }

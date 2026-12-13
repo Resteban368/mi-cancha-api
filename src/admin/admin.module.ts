@@ -9,6 +9,8 @@ import { BillingController } from './billing.controller.js';
 import { BillingService } from './billing.service.js';
 import { ClientsService } from './clients.service.js';
 import { DashboardService } from './dashboard.service.js';
+import { ImpersonationController } from './impersonation.controller.js';
+import { ImpersonationService } from './impersonation.service.js';
 import { PlansService } from './plans.service.js';
 import { UsersService } from './users.service.js';
 
@@ -20,13 +22,14 @@ import { UsersService } from './users.service.js';
     CustomersModule,
     RefundsModule,
   ],
-  controllers: [AdminController, BillingController],
+  controllers: [AdminController, BillingController, ImpersonationController],
   providers: [
     DashboardService,
     ClientsService,
     UsersService,
     PlansService,
     BillingService,
+    ImpersonationService,
   ],
 })
 export class AdminModule {}
