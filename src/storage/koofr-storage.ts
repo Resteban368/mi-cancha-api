@@ -6,6 +6,9 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { FileStorage } from './file-storage.js';
 
+/** Tiempo máximo de cada llamada a Koofr. */
+const REQUEST_TIMEOUT_MS = 20_000;
+
 /**
  * Archivos en Koofr vía WebDAV, autenticando con el correo de la cuenta y una
  * contraseña de aplicación (Koofr → Preferencias → Contraseña → App passwords).
@@ -73,6 +76,8 @@ export class KoofrStorage extends FileStorage {
     const url = `${this.baseUrl}/${path.split('/').map(encodeURIComponent).join('/')}`;
     return fetch(url, {
       ...init,
+      // Sin tope, un Koofr lento dejaría la petición del usuario colgada.
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       method,
       headers: { ...init.headers, Authorization: this.authorization },
     });
