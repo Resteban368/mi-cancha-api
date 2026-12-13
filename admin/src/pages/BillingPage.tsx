@@ -167,7 +167,7 @@ export function BillingPage() {
         <UpcomingTable rows={data?.upcoming} loading={overview.loading && !data} onPay={setPaying} />
       )}
       {tab === 'inactive' && <InactiveTable rows={data?.inactive} loading={overview.loading && !data} />}
-      {tab === 'payments' && <PaymentsTable version={paymentsVersion} />}
+      {tab === 'payments' && <PaymentsTable key={paymentsVersion} />}
 
       <RegisterPaymentModal
         target={paying}
@@ -345,7 +345,7 @@ function InactiveTable({ rows, loading }: { rows: InactiveClient[] | undefined; 
 
 const PAGE_SIZE = 20;
 
-function PaymentsTable({ version }: { version: number }) {
+function PaymentsTable() {
   const [search, setSearch] = useState('');
   const [method, setMethod] = useState<PaymentMethod | ''>('');
   const [from, setFrom] = useState('');
@@ -353,7 +353,7 @@ function PaymentsTable({ version }: { version: number }) {
   const [page, setPage] = useState(1);
   const debounced = useDebounced(search, 300);
 
-  const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), v: String(version) });
+  const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
   if (debounced.trim()) params.set('search', debounced.trim());
   if (method) params.set('method', method);
   if (from) params.set('from', from);
