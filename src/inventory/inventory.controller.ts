@@ -5,9 +5,14 @@ import {
   Post,
   Query,
   StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiOperation,
   ApiProduces,
   ApiTags,
@@ -28,6 +33,15 @@ import {
   StockMovementDto,
   StockMovementsQueryDto,
 } from './dto/inventory.dto.js';
+import {
+  InventoryImportPreviewDto,
+  InventoryImportResultDto,
+} from './import/inventory-import.dto.js';
+import { IMPORT_MAX_BYTES } from './import/inventory-import.model.js';
+import {
+  InventoryImportService,
+  type UploadedSheet,
+} from './import/inventory-import.service.js';
 import { InventoryReportService } from './report/inventory-report.service.js';
 import { InventoryService } from './inventory.service.js';
 
@@ -39,6 +53,7 @@ export class InventoryController {
   constructor(
     private readonly inventoryService: InventoryService,
     private readonly reportService: InventoryReportService,
+    private readonly importService: InventoryImportService,
   ) {}
 
   @Get()
@@ -104,6 +119,68 @@ export class InventoryController {
       type: file.contentType,
       disposition: `attachment; filename="${file.filename}"`,
     });
+  }
+
+  @Get('import/template')
+  @ApiOperation({
+    summary:
+      'Plantilla de Excel para cargar productos nuevos (con listas de unidades y categorías)',
+  })
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  async importTemplate(): Promise<StreamableFile> {
+    return new StreamableFile(await this.importService.template(), {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: 'attachment; filename="plantilla-inventario-mi-cancha.xlsx"',
+    });
+  }
+
+  @Post('import/preview')
+  @ApiOperation({
+    summary:
+      'Revisa un Excel de productos nuevos sin guardar nada: filas válidas y errores',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  // Más de 2 MB → 413 (multer corta la subida sin leerla completa).
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: IMPORT_MAX_BYTES } }),
+  )
+  importPreview(
+    @CurrentUser() user: AuthPayload,
+    @UploadedFile() file: UploadedSheet | undefined,
+  ): Promise<InventoryImportPreviewDto> {
+    return this.importService.preview(user.sub, file);
+  }
+
+  @Post('import')
+  @ApiOperation({
+    summary:
+      'Crea los productos nuevos de un Excel; lo que trae cantidad entra como entrada de mercancía. Todo o nada',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: IMPORT_MAX_BYTES } }),
+  )
+  importProducts(
+    @CurrentUser() user: AuthPayload,
+    @UploadedFile() file: UploadedSheet | undefined,
+  ): Promise<InventoryImportResultDto> {
+    return this.importService.commit(user.sub, file);
   }
 
   @Get('movements')
