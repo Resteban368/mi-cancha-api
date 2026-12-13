@@ -9,6 +9,7 @@ import { BusinessesService } from '../businesses/businesses.service.js';
 import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import { dayRange } from '../common/utils/day-range.js';
+import { round3, toQty } from '../common/utils/quantity.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   PaymentConcept,
@@ -107,6 +108,7 @@ export class SalesService {
       },
       orderBy: { name: 'asc' },
       take: MAX_PRODUCTS,
+      include: productInclude,
     });
     const sold = await this.soldUnits(products.map((p) => p.id));
     const dtos = products.map((p) => toProductDto(p, sold.get(p.id)));
@@ -128,7 +130,7 @@ export class SalesService {
       _sum: { quantity: true },
     });
     return new Map(
-      rows.map((r) => [r.productId!, r._sum.quantity ?? 0] as const),
+      rows.map((r) => [r.productId!, toQty(r._sum.quantity ?? 0)] as const),
     );
   }
 
@@ -144,15 +146,20 @@ export class SalesService {
       );
     }
     await this.assertNameFree(businessId, dto.name);
+    if (dto.code) await this.assertCodeFree(businessId, dto.code);
+    const unitId = await this.catalogs.resolvePresentationUnitId(dto.unitId);
     const product = await this.prisma.product.create({
       data: {
         businessId,
+        code: dto.code ?? (await this.nextProductCode(businessId)),
+        unitId,
         name: dto.name,
         category: dto.category,
         price: dto.price,
         trackStock: dto.trackStock,
         minStock: dto.minStock,
       },
+      include: productInclude,
     });
     return toProductDto(product);
   }
@@ -165,14 +172,25 @@ export class SalesService {
     const businessId = await this.businesses.requireSalesModule(ownerId);
     const current = await this.prisma.product.findFirst({
       where: { id, businessId },
-      select: { id: true },
+      select: { id: true, unitId: true },
     });
     if (!current) throw new NotFoundException('El producto no existe');
     if (dto.name !== undefined)
       await this.assertNameFree(businessId, dto.name, id);
+    if (dto.code !== undefined)
+      await this.assertCodeFree(businessId, dto.code, id);
+    const unitId = dto.unitId
+      ? await this.catalogs.resolvePresentationUnitId(
+          dto.unitId,
+          current.unitId,
+        )
+      : undefined;
     const product = await this.prisma.product.update({
       where: { id },
+      include: productInclude,
       data: {
+        code: dto.code,
+        unitId,
         name: dto.name,
         category: dto.category,
         price: dto.price,
@@ -183,6 +201,39 @@ export class SalesService {
     });
     const sold = await this.soldUnits([id]);
     return toProductDto(product, sold.get(id));
+  }
+
+  private async assertCodeFree(
+    businessId: string,
+    code: string,
+    exceptId?: string,
+  ): Promise<void> {
+    const taken = await this.prisma.product.findFirst({
+      where: {
+        businessId,
+        code,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new ConflictException(
+        `Ya tienes un producto con el código ${code}`,
+      );
+    }
+  }
+
+  /** Siguiente código automático del negocio: P-0001, P-0002… */
+  private async nextProductCode(businessId: string): Promise<string> {
+    const rows = await this.prisma.product.findMany({
+      where: { businessId, code: { startsWith: 'P-' } },
+      select: { code: true },
+    });
+    const last = rows.reduce((max, { code }) => {
+      const n = /^P-(\d+)$/.exec(code ?? '')?.[1];
+      return n ? Math.max(max, Number(n)) : max;
+    }, 0);
+    return `P-${String(last + 1).padStart(4, '0')}`;
   }
 
   private async assertNameFree(
@@ -260,7 +311,7 @@ export class SalesService {
     for (const item of dto.items) {
       quantities.set(
         item.productId,
-        (quantities.get(item.productId) ?? 0) + item.quantity,
+        round3((quantities.get(item.productId) ?? 0) + item.quantity),
       );
     }
     if ([...quantities.values()].some((q) => q > MAX_QUANTITY)) {
@@ -432,29 +483,40 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** La unidad de presentación viaja con el producto. */
+const productInclude = {
+  unit: {
+    select: { id: true, code: true, name: true, abbreviation: true },
+  },
+} satisfies Prisma.ProductInclude;
+
 function toProductDto(
   p: {
     id: string;
+    code: string | null;
     name: string;
     category: ProductCategory;
     price: Prisma.Decimal | number;
     isActive: boolean;
     trackStock: boolean;
-    stock: number;
-    minStock: number | null;
+    stock: Prisma.Decimal | number;
+    minStock: Prisma.Decimal | number | null;
+    unit: { id: string; code: string; name: string; abbreviation: string };
   },
   sold = 0,
 ): ProductDto {
   return {
     id: p.id,
+    code: p.code,
+    unit: p.unit,
     name: p.name,
     category: p.category,
     price: Number(p.price),
     isActive: p.isActive,
     sold,
     trackStock: p.trackStock,
-    stock: p.stock,
-    minStock: p.minStock,
+    stock: toQty(p.stock),
+    minStock: toQty(p.minStock),
     lowStock: isLowStock(p),
   };
 }
@@ -462,11 +524,13 @@ function toProductDto(
 /** Sin unidades, o en el mínimo o por debajo. */
 export function isLowStock(p: {
   trackStock: boolean;
-  stock: number;
-  minStock: number | null;
+  stock: Prisma.Decimal | number;
+  minStock: Prisma.Decimal | number | null;
 }): boolean {
   if (!p.trackStock) return false;
-  return p.stock <= 0 || (p.minStock !== null && p.stock <= p.minStock);
+  const stock = toQty(p.stock);
+  const minStock = toQty(p.minStock);
+  return stock <= 0 || (minStock !== null && stock <= minStock);
 }
 
 export function toSaleDto(s: SaleWithItems): SaleDto {
@@ -485,7 +549,7 @@ export function toSaleDto(s: SaleWithItems): SaleDto {
       productId: i.productId,
       productName: i.productName,
       unitPrice: Number(i.unitPrice),
-      quantity: i.quantity,
+      quantity: toQty(i.quantity),
       subtotal: Number(i.subtotal),
     })),
     paymentMethod: s.payment?.method.code ?? null,

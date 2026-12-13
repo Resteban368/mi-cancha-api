@@ -217,8 +217,11 @@ Null en pagos en línea del jugador o si el negocio usa la caja clásica."
     Decimal price "Precio por unidad en la moneda del negocio."
     Boolean isActive
     Boolean trackStock "Con el módulo de Inventario: si se controlan sus existencias."
-    Int stock "Unidades disponibles (solo cuenta si trackStock)."
-    Int minStock "opcional · Alerta de stock bajo cuando stock <= minStock (null = sin alerta)."
+    String code "opcional · Código interno del producto (SKU), único por negocio. Si no se escribe se genera (P-0001)."
+    String unitId FK "Unidad de presentación (unidad, litro, kg…): catálogo que administra Mi Cancha."
+    Decimal stock "Cantidad disponible en su unidad de presentación; admite decimales (2,5 kg).
+Solo cuenta si trackStock."
+    Decimal minStock "opcional · Alerta de stock bajo cuando stock <= minStock (null = sin alerta)."
     Decimal avgCost "opcional · Costo promedio ponderado por unidad (solo cuenta si trackStock). Se
 recalcula en cada entrada de mercancía; null = sin entradas todavía."
     DateTime createdAt
@@ -243,7 +246,7 @@ recalcula en cada entrada de mercancía; null = sin entradas todavía."
     String productId FK "opcional"
     String productName
     Decimal unitPrice
-    Int quantity
+    Decimal quantity "En la unidad de presentación del producto; admite decimales (0,5 kg)."
     Decimal subtotal
   }
   CashSession {
@@ -348,8 +351,8 @@ la base inicial si es el primer turno de la caja."
     String businessId FK
     String productId FK
     StockMovementType type
-    Int quantity "Unidades que entran (+) o salen (−)."
-    Int stockAfter "Stock del producto después del movimiento."
+    Decimal quantity "Cantidad que entra (+) o sale (−), en la unidad de presentación del producto."
+    Decimal stockAfter "Stock del producto después del movimiento."
     Decimal unitCost "opcional · Costo por unidad de una entrada (opcional)."
     String supplierId FK "opcional"
     String saleId "opcional"
@@ -398,6 +401,16 @@ la base inicial si es el primer turno de la caja."
     String code UK "Código estable que usan la API y la app (p. ej. GRAMA_SINTETICA)."
     String name
     Sport[] sports "Deportes en los que se ofrece; vacío = todos."
+    Boolean active
+    Int sortOrder
+    DateTime createdAt
+    DateTime updatedAt
+  }
+  PresentationUnit {
+    String id PK
+    String code UK "Código estable que usan la API y la app (p. ej. KILOGRAMO)."
+    String name
+    String abbreviation "Símbolo corto que sale en listas e informes (p. ej. kg, L, und)."
     Boolean active
     Int sortOrder
     DateTime createdAt
@@ -616,6 +629,7 @@ como sin plan activo (solo consulta) hasta que se le asigne uno."
   Sale |o--o| Payment : "payment"
   CashRegister |o--o{ Payment : "payments"
   Business ||--o{ Product : "products"
+  PresentationUnit ||--o{ Product : "products"
   Business ||--o{ Sale : "sales"
   Reservation |o--o{ Sale : "sales"
   Sale ||--o{ SaleItem : "items"
@@ -841,6 +855,7 @@ Producto que vende el negocio por unidad (agua, bebida hidratante, alquiler de p
 No se borra: se desactiva, para no romper las ventas que ya lo usan.
 
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios Product. Si se borra el Business, se borran también sus Product.
+- **PresentationUnit**: Pertenece siempre a un PresentationUnit mediante unitId; un PresentationUnit puede tener varios Product. No se puede borrar un PresentationUnit mientras tenga Product.
 - **SaleItem**: Tiene cero o muchos SaleItem (campo saleItems). Cada SaleItem apunta a este Product.
 - **StockMovement**: Tiene cero o muchos StockMovement (campo stockMovements). Cada StockMovement apunta a este Product.
 
@@ -974,6 +989,13 @@ Catálogo editable desde el panel: servicios que ofrece un negocio.
 Catálogo editable desde el panel: superficie o tipo de grama de una cancha.
 
 - **Court**: Tiene cero o muchos Court (campo courts). Cada Court apunta a este CourtSurface.
+
+### PresentationUnit
+
+Catálogo editable desde el panel: unidad en la que se presenta un producto
+(unidad, litro, gramo, kilogramo…). Todos los negocios usan la misma lista.
+
+- **Product**: Tiene cero o muchos Product (campo products). Cada Product apunta a este PresentationUnit.
 
 ### PaymentMethod
 
@@ -1129,6 +1151,7 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 - Customer: (businessId, documentId)
 - Customer: (businessId, userId)
 - Product: (businessId, name)
+- Product: (businessId, code)
 - Employee: (businessId, documentId)
 - CashRegister: (businessId, name)
 - Supplier: (businessId, name)

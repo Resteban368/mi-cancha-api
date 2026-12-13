@@ -5,6 +5,7 @@ import {
   PrismaMock,
 } from '../../test/support/prisma-mock.js';
 import type { BusinessesService } from '../businesses/businesses.service.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { StockMovementType } from '../generated/prisma/enums.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from './inventory.service.js';
@@ -185,6 +186,45 @@ describe('InventoryService', () => {
     });
   });
 
+  it('admite cantidades decimales (kg, litros) sin errores de coma flotante', async () => {
+    // Hay 0,1 kg a 1000; entran 0,2 kg a 1000: 0,1 + 0,2 debe ser 0,3 exacto.
+    prisma.product.findUniqueOrThrow.mockResolvedValue({
+      stock: new Prisma.Decimal('0.1'),
+      avgCost: new Prisma.Decimal('1000'),
+    });
+    prisma.product.update.mockResolvedValue({
+      stock: new Prisma.Decimal('0.3'),
+    });
+
+    const result = await service.addEntry('owner-1', {
+      productId: 'p-hielo',
+      quantity: 0.2,
+      unitCost: 1_000,
+    });
+
+    expect(prisma.product.update.mock.calls[0][0].data).toMatchObject({
+      stock: 0.3,
+      avgCost: 1_000,
+    });
+    expect(result.stockAfter).toBe(0.3);
+  });
+
+  it('el ajuste con decimales guarda la diferencia exacta', async () => {
+    prisma.product.findUniqueOrThrow.mockResolvedValue({
+      stock: new Prisma.Decimal('2.5'),
+    });
+    prisma.product.update.mockResolvedValue({});
+
+    const result = await service.adjust('owner-1', {
+      productId: 'p-hielo',
+      stock: 1.25,
+      reason: 'Conteo físico',
+    });
+
+    expect(result.quantity).toBe(-1.25);
+    expect(result.stockAfter).toBe(1.25);
+  });
+
   it('el ajuste deja el stock contado y guarda la diferencia', async () => {
     prisma.product.findUniqueOrThrow.mockResolvedValue({ stock: 20 });
 
@@ -217,9 +257,7 @@ describe('InventoryService', () => {
       { id: 'p-agua', name: 'Agua', category: 'AGUA', stock: 50 },
     ]);
     prisma.stockMovement.groupBy
-      .mockResolvedValueOnce([
-        { productId: 'p-agua', _sum: { quantity: 5 } },
-      ])
+      .mockResolvedValueOnce([{ productId: 'p-agua', _sum: { quantity: 5 } }])
       .mockResolvedValueOnce([
         {
           productId: 'p-agua',

@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { BusinessesService } from '../businesses/businesses.service.js';
 import { Page, pageArgs } from '../common/dto/page.dto.js';
 import { dayRange } from '../common/utils/day-range.js';
+import { round3, toQty } from '../common/utils/quantity.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { StockMovementType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -56,15 +57,22 @@ export class InventoryService {
       where: { businessId, isActive: true },
       orderBy: { name: 'asc' },
       take: 200,
+      include: {
+        unit: {
+          select: { id: true, code: true, name: true, abbreviation: true },
+        },
+      },
     });
     const items = products.map((p) => ({
       id: p.id,
+      code: p.code,
+      unit: p.unit,
       name: p.name,
       category: p.category,
       price: Number(p.price),
       trackStock: p.trackStock,
-      stock: p.stock,
-      minStock: p.minStock,
+      stock: toQty(p.stock),
+      minStock: toQty(p.minStock),
       lowStock: isLowStock(p),
     }));
     const tracked = items.filter((i) => i.trackStock);
@@ -100,12 +108,13 @@ export class InventoryService {
         where: { id: product.id },
         select: { stock: true, avgCost: true },
       });
-      const newStock = current.stock + dto.quantity;
+      const currentStock = toQty(current.stock);
+      const newStock = round3(currentStock + dto.quantity);
       // Costo promedio ponderado: pondera el costo que ya había (si lo hay)
       // por las unidades que quedaban, con el costo y las unidades que entran.
       const priorCost = current.avgCost ? Number(current.avgCost) : 0;
       const newAvgCost = round2(
-        (current.stock * priorCost + dto.quantity * dto.unitCost) / newStock,
+        (currentStock * priorCost + dto.quantity * dto.unitCost) / newStock,
       );
       const updated = await tx.product.update({
         where: { id: product.id },
@@ -146,7 +155,7 @@ export class InventoryService {
         where: { id: dto.productId },
         select: { stock: true },
       });
-      const delta = dto.stock - current.stock;
+      const delta = round3(dto.stock - toQty(current.stock));
       if (delta === 0) {
         throw new ConflictException('El stock ya está en ese valor');
       }
@@ -213,7 +222,7 @@ export class InventoryService {
       }),
     ]);
     const afterByProduct = new Map(
-      afterRange.map((r) => [r.productId, r._sum.quantity ?? 0]),
+      afterRange.map((r) => [r.productId, toQty(r._sum.quantity ?? 0)]),
     );
     const inRangeByProduct = new Map<
       string,
@@ -221,7 +230,7 @@ export class InventoryService {
     >();
     for (const row of inRange) {
       const byType = inRangeByProduct.get(row.productId) ?? {};
-      byType[row.type] = row._sum.quantity ?? 0;
+      byType[row.type] = toQty(row._sum.quantity ?? 0);
       inRangeByProduct.set(row.productId, byType);
     }
     const items: InventoryVariationItemDto[] = products.map((p) => {
@@ -231,9 +240,11 @@ export class InventoryService {
       const salesDelta = byType[StockMovementType.VENTA] ?? 0;
       const adjustments = byType[StockMovementType.AJUSTE] ?? 0;
       const cancellations = byType[StockMovementType.ANULACION] ?? 0;
-      const inRangeTotal = entries + salesDelta + adjustments + cancellations;
-      const finalStock = p.stock - afterQty;
-      const initialStock = finalStock - inRangeTotal;
+      const inRangeTotal = round3(
+        entries + salesDelta + adjustments + cancellations,
+      );
+      const finalStock = round3(toQty(p.stock) - afterQty);
+      const initialStock = round3(finalStock - inRangeTotal);
       return {
         productId: p.id,
         productName: p.name,
@@ -283,13 +294,14 @@ export class InventoryService {
     for (const [category, bucket] of byCategory) {
       const items = bucket.items.map((p) => {
         const avgCost = p.avgCost === null ? null : Number(p.avgCost);
-        const costValue = round2(p.stock * (avgCost ?? 0));
-        const saleValue = round2(p.stock * Number(p.price));
+        const stock = toQty(p.stock);
+        const costValue = round2(stock * (avgCost ?? 0));
+        const saleValue = round2(stock * Number(p.price));
         return {
           productId: p.id,
           productName: p.name,
           category: p.category,
-          stock: p.stock,
+          stock,
           avgCost,
           costValue,
           price: Number(p.price),
@@ -361,8 +373,8 @@ function toMovementDto(m: MovementRecord): StockMovementDto {
     productId: m.productId,
     productName: m.product.name,
     type: m.type,
-    quantity: m.quantity,
-    stockAfter: m.stockAfter,
+    quantity: toQty(m.quantity),
+    stockAfter: toQty(m.stockAfter),
     unitCost: m.unitCost === null ? null : Number(m.unitCost),
     supplierName: m.supplier?.name ?? null,
     note: m.note,

@@ -51,6 +51,7 @@ export function createPrismaMock() {
     amenity: modelMock(),
     paymentMethod: modelMock(),
     courtSurface: modelMock(),
+    presentationUnit: modelMock(),
     slotHold: modelMock(),
     reservationGroup: modelMock(),
     otpCode: modelMock(),

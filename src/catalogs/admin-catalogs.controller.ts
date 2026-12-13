@@ -24,6 +24,10 @@ import {
   UpdateAmenityDto,
   UpdateCourtSurfaceDto,
   UpdatePaymentMethodDto,
+  AdminPresentationUnitDto,
+  CreatePresentationUnitDto,
+  PresentationUnitDto,
+  UpdatePresentationUnitDto,
 } from './dto/catalog.dto.js';
 
 @ApiTags('admin / catalogs')
@@ -98,5 +102,30 @@ export class AdminCatalogsController {
     @Body() dto: UpdateCourtSurfaceDto,
   ): Promise<CourtSurfaceDto> {
     return this.catalogsService.updateCourtSurface(id, dto);
+  }
+
+  @Get('presentation-units')
+  @ApiOperation({
+    summary: 'Unidades de presentación de productos (incluye inactivas y uso)',
+  })
+  findPresentationUnits(): Promise<AdminPresentationUnitDto[]> {
+    return this.catalogsService.findAllPresentationUnits();
+  }
+
+  @Post('presentation-units')
+  @ApiOperation({ summary: 'Crear una unidad de presentación' })
+  createPresentationUnit(
+    @Body() dto: CreatePresentationUnitDto,
+  ): Promise<PresentationUnitDto> {
+    return this.catalogsService.createPresentationUnit(dto);
+  }
+
+  @Patch('presentation-units/:id')
+  @ApiOperation({ summary: 'Editar o (des)activar una unidad de presentación' })
+  updatePresentationUnit(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePresentationUnitDto,
+  ): Promise<PresentationUnitDto> {
+    return this.catalogsService.updatePresentationUnit(id, dto);
   }
 }

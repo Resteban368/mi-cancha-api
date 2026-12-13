@@ -6,7 +6,6 @@ import {
   IsBoolean,
   IsEnum,
   IsIn,
-  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -33,6 +32,13 @@ export const PRODUCT_SORTS = ['name', 'popular'] as const;
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+const upperTrim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toUpperCase() : value;
+
+/** Código interno del producto: letras, números, punto, guion y guion bajo. */
+export const PRODUCT_CODE_PATTERN = /^[A-Z0-9][A-Z0-9._-]{0,29}$/;
+const PRODUCT_CODE_MESSAGE =
+  'code solo admite letras, números, punto, guion y guion bajo (hasta 30)';
 
 export class ProductsQueryDto {
   /** true = también los desactivados (para administrar el catálogo). */
@@ -49,6 +55,17 @@ export class ProductsQueryDto {
 }
 
 export class CreateProductDto {
+  /** Código interno (SKU), único en el negocio. Vacío = se genera (P-0001). @example AGU-600 */
+  @IsOptional()
+  @Transform(upperTrim)
+  @Matches(PRODUCT_CODE_PATTERN, { message: PRODUCT_CODE_MESSAGE })
+  code?: string;
+
+  /** Unidad de presentación (GET /catalogs → presentationUnits). Por defecto "Unidad". */
+  @IsOptional()
+  @IsUUID()
+  unitId?: string;
+
   /** @example Agua 600 ml */
   @Transform(trim)
   @IsString()
@@ -73,15 +90,24 @@ export class CreateProductDto {
   @IsBoolean()
   trackStock?: boolean;
 
-  /** Alerta de stock bajo; null = sin alerta. */
+  /** Alerta de stock bajo, en su unidad de presentación; null = sin alerta. */
   @IsOptional()
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   @Max(100_000)
   minStock?: number | null;
 }
 
 export class UpdateProductDto {
+  @IsOptional()
+  @Transform(upperTrim)
+  @Matches(PRODUCT_CODE_PATTERN, { message: PRODUCT_CODE_MESSAGE })
+  code?: string;
+
+  @IsOptional()
+  @IsUUID()
+  unitId?: string;
+
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -110,20 +136,32 @@ export class UpdateProductDto {
 
   @IsOptional()
   @ValidateIf((_, value) => value !== null)
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   @Max(100_000)
   minStock?: number | null;
 }
 
+export class ProductUnitDto {
+  id: string;
+  code: string;
+  name: string;
+  /** Símbolo corto (und, L, kg…). */
+  abbreviation: string;
+}
+
 export class ProductDto {
   id: string;
+  /** Código interno (SKU). */
+  code: string | null;
   name: string;
+  /** Unidad de presentación. */
+  unit: ProductUnitDto;
   @ApiProperty({ enum: ProductCategory })
   category: ProductCategory;
   price: number;
   isActive: boolean;
-  /** Unidades vendidas en los últimos 30 días (sin anuladas). */
+  /** Cantidad vendida en los últimos 30 días (sin anuladas). */
   sold: number;
   /** Inventario: si se controlan sus existencias y cuántas hay. */
   trackStock: boolean;
@@ -137,8 +175,9 @@ export class SaleItemInputDto {
   @IsUUID()
   productId: string;
 
-  @IsInt()
-  @Min(1)
+  /** En la unidad de presentación del producto; admite decimales (0,5 kg). */
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
   @Max(MAX_QUANTITY)
   quantity: number;
 }

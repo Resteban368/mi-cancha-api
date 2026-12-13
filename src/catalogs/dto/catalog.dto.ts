@@ -1,4 +1,5 @@
 import { ApiProperty, PartialType, PickType } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   ArrayUnique,
   IsArray,
@@ -76,6 +77,28 @@ export class UpdateCourtSurfaceDto extends UpdateAmenityDto {
   sports?: Sport[];
 }
 
+export class CreatePresentationUnitDto extends CreateAmenityDto {
+  /** Símbolo corto que sale en listas e informes. @example kg */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(10)
+  abbreviation: string;
+}
+
+export class UpdatePresentationUnitDto extends UpdateAmenityDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(10)
+  abbreviation?: string;
+}
+
 export class AmenityDto {
   id: string;
   code: string;
@@ -92,6 +115,16 @@ export class CourtSurfaceDto extends AmenityDto {
   /** Deportes en los que se ofrece; vacío = todos. */
   @ApiProperty({ enum: Sport, isArray: true })
   sports: Sport[];
+}
+
+export class PresentationUnitDto extends AmenityDto {
+  /** Símbolo corto (und, L, kg…). */
+  abbreviation: string;
+}
+
+export class AdminPresentationUnitDto extends PresentationUnitDto {
+  /** Productos que la usan. */
+  usageCount: number;
 }
 
 export class AdminAmenityDto extends AmenityDto {
@@ -113,6 +146,8 @@ export class CatalogsDto {
   amenities: AmenityDto[];
   paymentMethods: PaymentMethodDto[];
   courtSurfaces: CourtSurfaceDto[];
+  /** Unidades de presentación de los productos (unidad, litro, kg…). */
+  presentationUnits: PresentationUnitDto[];
 }
 
 export class CourtPriceDto {

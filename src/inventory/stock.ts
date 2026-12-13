@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
+import { toQty } from '../common/utils/quantity.js';
 import { StockMovementType } from '../generated/prisma/enums.js';
 
 type Tx = Prisma.TransactionClient;
@@ -45,7 +46,7 @@ export async function takeStockForSale(
     });
     if (count === 0) {
       throw new ConflictException(
-        `No hay suficiente stock de ${line.productName}: quedan ${product.stock}`,
+        `No hay suficiente stock de ${line.productName}: quedan ${toQty(product.stock)}`,
       );
     }
     await tx.stockMovement.create({
@@ -81,7 +82,7 @@ export async function restoreStockForSales(
     select: { productId: true, quantity: true, saleId: true },
   });
   for (const movement of taken) {
-    const units = -movement.quantity;
+    const units = -toQty(movement.quantity);
     const product = await tx.product.update({
       where: { id: movement.productId },
       data: { stock: { increment: units } },

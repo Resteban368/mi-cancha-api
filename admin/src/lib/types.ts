@@ -292,6 +292,11 @@ export interface CourtSurface extends Amenity {
   sports: Sport[];
 }
 
+export interface PresentationUnit extends Amenity {
+  /** Símbolo corto: kg, L, und… */
+  abbreviation: string;
+}
+
 export interface SystemEnum {
   name: string;
   description: string;

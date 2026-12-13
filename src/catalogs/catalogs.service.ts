@@ -7,10 +7,14 @@ import {
 import type {
   Amenity,
   CourtSurface,
+  PresentationUnit,
   PaymentMethod,
 } from '../generated/prisma/client.js';
 import type { Sport } from '../generated/prisma/enums.js';
-import { courtPriceTable, salesModuleListPrice } from '../common/plan-pricing.js';
+import {
+  courtPriceTable,
+  salesModuleListPrice,
+} from '../common/plan-pricing.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CityDto, DepartmentDto } from './dto/location.dto.js';
 import {
@@ -29,7 +33,14 @@ import {
   UpdateAmenityDto,
   UpdateCourtSurfaceDto,
   UpdatePaymentMethodDto,
+  AdminPresentationUnitDto,
+  CreatePresentationUnitDto,
+  PresentationUnitDto,
+  UpdatePresentationUnitDto,
 } from './dto/catalog.dto.js';
+
+/** Código de la unidad que se usa si el producto no elige otra. */
+export const DEFAULT_UNIT_CODE = 'UNIDAD';
 
 const catalogOrder = [{ sortOrder: 'asc' as const }, { name: 'asc' as const }];
 
@@ -75,25 +86,49 @@ export class CatalogsService {
 
   /** Catálogos activos, para la app. */
   async findActive(): Promise<CatalogsDto> {
-    const [amenities, paymentMethods, courtSurfaces] = await Promise.all([
-      this.prisma.amenity.findMany({
-        where: { active: true },
-        orderBy: catalogOrder,
-      }),
-      this.prisma.paymentMethod.findMany({
-        where: { active: true },
-        orderBy: catalogOrder,
-      }),
-      this.prisma.courtSurface.findMany({
-        where: { active: true },
-        orderBy: catalogOrder,
-      }),
-    ]);
+    const [amenities, paymentMethods, courtSurfaces, presentationUnits] =
+      await Promise.all([
+        this.prisma.amenity.findMany({
+          where: { active: true },
+          orderBy: catalogOrder,
+        }),
+        this.prisma.paymentMethod.findMany({
+          where: { active: true },
+          orderBy: catalogOrder,
+        }),
+        this.prisma.courtSurface.findMany({
+          where: { active: true },
+          orderBy: catalogOrder,
+        }),
+        this.prisma.presentationUnit.findMany({
+          where: { active: true },
+          orderBy: catalogOrder,
+        }),
+      ]);
     return {
       amenities: amenities.map(toAmenityDto),
       paymentMethods: paymentMethods.map(toPaymentMethodDto),
       courtSurfaces: courtSurfaces.map(toCourtSurfaceDto),
+      presentationUnits: presentationUnits.map(toPresentationUnitDto),
     };
+  }
+
+  /**
+   * Id de la unidad de presentación de un producto. Sin [id] devuelve "Unidad";
+   * [currentId] es la que ya tiene el producto, que se conserva aunque se haya
+   * desactivado después.
+   */
+  async resolvePresentationUnitId(
+    id: string | undefined,
+    currentId?: string,
+  ): Promise<string> {
+    const unit = await this.prisma.presentationUnit.findFirst({
+      where: id ? { id } : { code: DEFAULT_UNIT_CODE },
+    });
+    if (!unit || (!unit.active && unit.id !== currentId)) {
+      throw new BadRequestException('La unidad de presentación no es válida');
+    }
+    return unit.id;
   }
 
   /**
@@ -264,8 +299,55 @@ export class CatalogsService {
     return toCourtSurfaceDto(surface);
   }
 
+  async findAllPresentationUnits(): Promise<AdminPresentationUnitDto[]> {
+    const units = await this.prisma.presentationUnit.findMany({
+      orderBy: catalogOrder,
+      include: { _count: { select: { products: true } } },
+    });
+    return units.map((u) => ({
+      ...toPresentationUnitDto(u),
+      usageCount: u._count.products,
+    }));
+  }
+
+  async createPresentationUnit(
+    dto: CreatePresentationUnitDto,
+  ): Promise<PresentationUnitDto> {
+    await this.assertCodeFree('presentationUnit', dto.code);
+    const last = await this.prisma.presentationUnit.findFirst({
+      orderBy: { sortOrder: 'desc' },
+      select: { sortOrder: true },
+    });
+    const unit = await this.prisma.presentationUnit.create({
+      data: { ...dto, sortOrder: dto.sortOrder ?? (last?.sortOrder ?? 0) + 1 },
+    });
+    return toPresentationUnitDto(unit);
+  }
+
+  async updatePresentationUnit(
+    id: string,
+    dto: UpdatePresentationUnitDto,
+  ): Promise<PresentationUnitDto> {
+    const exists = await this.prisma.presentationUnit.findUnique({
+      where: { id },
+    });
+    if (!exists) {
+      throw new NotFoundException('La unidad de presentación no existe');
+    }
+    if (dto.active === false && exists.code === DEFAULT_UNIT_CODE) {
+      throw new ConflictException(
+        'La unidad "Unidad" es la de por defecto y no se puede desactivar',
+      );
+    }
+    const unit = await this.prisma.presentationUnit.update({
+      where: { id },
+      data: dto,
+    });
+    return toPresentationUnitDto(unit);
+  }
+
   private async assertCodeFree(
-    catalog: 'amenity' | 'paymentMethod' | 'courtSurface',
+    catalog: 'amenity' | 'paymentMethod' | 'courtSurface' | 'presentationUnit',
     code: string,
   ): Promise<void> {
     const existing =
@@ -273,7 +355,11 @@ export class CatalogsService {
         ? await this.prisma.amenity.findUnique({ where: { code } })
         : catalog === 'paymentMethod'
           ? await this.prisma.paymentMethod.findUnique({ where: { code } })
-          : await this.prisma.courtSurface.findUnique({ where: { code } });
+          : catalog === 'courtSurface'
+            ? await this.prisma.courtSurface.findUnique({ where: { code } })
+            : await this.prisma.presentationUnit.findUnique({
+                where: { code },
+              });
     if (existing) {
       throw new ConflictException(`Ya existe un valor con el código ${code}`);
     }
@@ -296,4 +382,8 @@ function toPaymentMethodDto(m: PaymentMethod): PaymentMethodDto {
 
 function toCourtSurfaceDto(s: CourtSurface): CourtSurfaceDto {
   return { ...toAmenityDto(s), sports: s.sports };
+}
+
+function toPresentationUnitDto(u: PresentationUnit): PresentationUnitDto {
+  return { ...toAmenityDto(u), abbreviation: u.abbreviation };
 }

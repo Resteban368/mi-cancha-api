@@ -1,5 +1,17 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { AuthPayload } from '../common/auth/auth-payload.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { Roles } from '../common/auth/roles.decorator.js';
@@ -7,6 +19,7 @@ import type { Page } from '../common/dto/page.dto.js';
 import { UserRole } from '../generated/prisma/enums.js';
 import {
   InventoryDto,
+  InventoryReportQueryDto,
   InventoryValuationDto,
   InventoryVariationDto,
   InventoryVariationQueryDto,
@@ -15,6 +28,7 @@ import {
   StockMovementDto,
   StockMovementsQueryDto,
 } from './dto/inventory.dto.js';
+import { InventoryReportService } from './report/inventory-report.service.js';
 import { InventoryService } from './inventory.service.js';
 
 @ApiTags('business / inventory')
@@ -22,7 +36,10 @@ import { InventoryService } from './inventory.service.js';
 @Roles([UserRole.ADMIN_NEGOCIO])
 @Controller('business/inventory')
 export class InventoryController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(
+    private readonly inventoryService: InventoryService,
+    private readonly reportService: InventoryReportService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Existencias de los productos y alertas' })
@@ -67,6 +84,26 @@ export class InventoryController {
   })
   valuation(@CurrentUser() user: AuthPayload): Promise<InventoryValuationDto> {
     return this.inventoryService.valuation(user.sub);
+  }
+
+  @Get('report')
+  @ApiOperation({
+    summary:
+      'Descarga el informe de saldo o de valoración del inventario (PDF o Excel)',
+  })
+  @ApiProduces(
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  async report(
+    @CurrentUser() user: AuthPayload,
+    @Query() query: InventoryReportQueryDto,
+  ): Promise<StreamableFile> {
+    const file = await this.reportService.generate(user.sub, query);
+    return new StreamableFile(file.buffer, {
+      type: file.contentType,
+      disposition: `attachment; filename="${file.filename}"`,
+    });
   }
 
   @Get('movements')

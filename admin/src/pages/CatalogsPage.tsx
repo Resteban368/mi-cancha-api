@@ -18,11 +18,14 @@ import {
 import { useToast } from '../lib/toast';
 import { api, errorMessage } from '../lib/api';
 import { SPORT_LABELS, toCatalogCode } from '../lib/format';
-import type { Amenity, CourtSurface, PaymentMethod, Sport, SystemEnum } from '../lib/types';
+import type { Amenity, CourtSurface, PaymentMethod, PresentationUnit, Sport, SystemEnum } from '../lib/types';
 import { useApi } from '../lib/useApi';
 
-type CatalogKind = 'amenities' | 'payment-methods' | 'court-surfaces';
-type CatalogItem = Amenity | PaymentMethod | CourtSurface;
+type CatalogKind = 'amenities' | 'payment-methods' | 'court-surfaces' | 'presentation-units';
+type CatalogItem = Amenity | PaymentMethod | CourtSurface | PresentationUnit;
+
+/** Catálogos en femenino (superficie, unidad): cambia "nuevo/activado" por "nueva/activada". */
+const isFeminine = (kind: CatalogKind) => kind === 'court-surfaces' || kind === 'presentation-units';
 
 const SPORTS: Sport[] = ['FUTBOL', 'PADEL', 'BALONCESTO', 'VOLEIBOL'];
 
@@ -45,6 +48,13 @@ const KIND_TEXT: Record<CatalogKind, { title: string; description: string; item:
     item: 'superficie',
     usage: 'Canchas',
   },
+  'presentation-units': {
+    title: 'Unidades de presentación',
+    description:
+      'Unidad en la que el negocio mide un producto (unidad, litro, kg…). Sale en el inventario y en los informes en PDF y Excel.',
+    item: 'unidad de presentación',
+    usage: 'Productos',
+  },
 };
 
 export function CatalogsPage() {
@@ -59,6 +69,7 @@ export function CatalogsPage() {
         <CatalogCard kind="amenities" />
         <CatalogCard kind="payment-methods" />
         <CatalogCard kind="court-surfaces" />
+        <CatalogCard kind="presentation-units" />
 
         <Card
           title="Enums del sistema"
@@ -99,6 +110,7 @@ function CatalogCard({ kind }: { kind: CatalogKind }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const isPayment = kind === 'payment-methods';
   const isSurface = kind === 'court-surfaces';
+  const isUnit = kind === 'presentation-units';
 
   async function patch(item: CatalogItem, body: Record<string, unknown>, message: string) {
     setBusyId(item.id);
@@ -141,6 +153,7 @@ function CatalogCard({ kind }: { kind: CatalogKind }) {
               <Th>Nombre</Th>
               <Th>Código</Th>
               {isPayment && <Th>Pide referencia</Th>}
+              {isUnit && <Th>Abreviatura</Th>}
               {isSurface && <Th>Deportes</Th>}
               <Th align="right">{text.usage}</Th>
               <Th>Activo</Th>
@@ -166,6 +179,11 @@ function CatalogCard({ kind }: { kind: CatalogKind }) {
                     />
                   </Td>
                 )}
+                {isUnit && (
+                  <Td>
+                    <span className="font-medium">{(item as PresentationUnit).abbreviation}</span>
+                  </Td>
+                )}
                 {isSurface && (
                   <Td>
                     <SportsList sports={(item as CourtSurface).sports} />
@@ -179,7 +197,7 @@ function CatalogCard({ kind }: { kind: CatalogKind }) {
                     checked={item.active}
                     disabled={busyId === item.id}
                     label={item.active ? `Desactivar ${item.name}` : `Activar ${item.name}`}
-                    onChange={(active) => patch(item, { active }, `${item.name} ${active ? 'activad' : 'desactivad'}${isSurface ? 'a' : 'o'}`)}
+                    onChange={(active) => patch(item, { active }, `${item.name} ${active ? 'activad' : 'desactivad'}${isFeminine(kind) ? 'a' : 'o'}`)}
                   />
                 </Td>
                 <Td align="right">
@@ -200,7 +218,7 @@ function CatalogCard({ kind }: { kind: CatalogKind }) {
           onClose={() => setEditing(null)}
           onSaved={(name, created) => {
             setEditing(null);
-            const o = isSurface ? 'a' : 'o';
+            const o = isFeminine(kind) ? 'a' : 'o';
             notify(created ? `${name} agregad${o}` : `${name} actualizad${o}`);
             items.reload();
           }}
@@ -234,6 +252,7 @@ function CatalogItemModal({
 }) {
   const isPayment = kind === 'payment-methods';
   const isSurface = kind === 'court-surfaces';
+  const isUnit = kind === 'presentation-units';
   const [name, setName] = useState(item?.name ?? '');
   const [code, setCode] = useState(item?.code ?? '');
   const [codeTouched, setCodeTouched] = useState(false);
@@ -242,6 +261,7 @@ function CatalogItemModal({
     item && 'requiresReference' in item ? item.requiresReference : true,
   );
   const [sports, setSports] = useState<Sport[]>(item && 'sports' in item ? item.sports : []);
+  const [abbreviation, setAbbreviation] = useState(item && 'abbreviation' in item ? item.abbreviation : '');
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
 
@@ -253,6 +273,7 @@ function CatalogItemModal({
     if (sortOrder !== '') body.sortOrder = Number(sortOrder);
     if (isPayment) body.requiresReference = requiresReference;
     if (isSurface) body.sports = sports;
+    if (isUnit) body.abbreviation = abbreviation.trim();
     try {
       if (item) {
         await api(`/admin/catalogs/${kind}/${item.id}`, { method: 'PATCH', body });
@@ -271,7 +292,7 @@ function CatalogItemModal({
     <Modal
       open
       onClose={onClose}
-      title={item ? `Editar ${title}` : `${isSurface ? 'Nueva' : 'Nuevo'} ${title}`}
+      title={item ? `Editar ${title}` : `${isFeminine(kind) ? 'Nueva' : 'Nuevo'} ${title}`}
       footer={
         <>
           <Button onClick={onClose}>Cancelar</Button>
@@ -298,6 +319,19 @@ function CatalogItemModal({
             />
           )}
         </Field>
+        {isUnit && (
+          <Field label="Abreviatura" hint="Símbolo corto que sale junto a la cantidad: kg, L, und, g…">
+            {(id) => (
+              <Input
+                id={id}
+                required
+                maxLength={10}
+                value={abbreviation}
+                onChange={(e) => setAbbreviation(e.target.value)}
+              />
+            )}
+          </Field>
+        )}
         <Field
           label="Código"
           hint={item ? 'El código no se puede cambiar: la app lo usa como identificador.' : 'MAYÚSCULAS y _, se sugiere a partir del nombre. No se podrá cambiar.'}

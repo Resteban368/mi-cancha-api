@@ -67,12 +67,16 @@ describe('SalesService', () => {
         where?.trackStock ? products.filter((p) => p.trackStock) : products,
     );
   }
-  const catalogs = { resolvePaymentMethod: vi.fn() };
+  const catalogs = {
+    resolvePaymentMethod: vi.fn(),
+    resolvePresentationUnitId: vi.fn(),
+  };
   const cashRegisters = { resolveActiveRegisterId: vi.fn() };
 
   beforeEach(async () => {
     prisma = createPrismaMock();
     catalogs.resolvePaymentMethod.mockReset().mockResolvedValue(cash);
+    catalogs.resolvePresentationUnitId.mockReset().mockResolvedValue('u-und');
     cashRegisters.resolveActiveRegisterId.mockReset().mockResolvedValue(null);
     catalog([water, drink]);
     // Caja abierta, salvo que el test diga otra cosa.
@@ -387,14 +391,29 @@ describe('SalesService', () => {
       expect(where.sale.status).toBe(SaleStatus.ACTIVE);
     });
 
-    it('guarda la categoría al crear', async () => {
-      prisma.product.count.mockResolvedValue(0);
-      prisma.product.findFirst.mockResolvedValue(null);
+    const unit = {
+      id: 'u-und',
+      code: 'UNIDAD',
+      name: 'Unidad',
+      abbreviation: 'und',
+    };
+    /** create devuelve lo que se guardó, con la unidad que viaja en el include. */
+    function echoCreate() {
       prisma.product.create.mockImplementation(({ data }) => ({
         id: 'p-1',
         isActive: true,
+        stock: 0,
+        minStock: null,
+        unit,
         ...data,
       }));
+    }
+
+    it('guarda la categoría al crear', async () => {
+      prisma.product.count.mockResolvedValue(0);
+      prisma.product.findFirst.mockResolvedValue(null);
+      prisma.product.findMany.mockResolvedValue([]);
+      echoCreate();
 
       const result = await service.createProduct('owner-1', {
         name: 'Agua',
@@ -403,6 +422,61 @@ describe('SalesService', () => {
       });
 
       expect(result).toMatchObject({ category: ProductCategory.AGUA, sold: 0 });
+    });
+
+    it('genera el código P-0001… siguiendo el último del negocio', async () => {
+      prisma.product.count.mockResolvedValue(2);
+      prisma.product.findFirst.mockResolvedValue(null);
+      prisma.product.findMany.mockResolvedValue([
+        { code: 'P-0001' },
+        { code: 'P-0007' },
+      ]);
+      echoCreate();
+
+      const result = await service.createProduct('owner-1', {
+        name: 'Hielo',
+        price: 3_000,
+      });
+
+      expect(result.code).toBe('P-0008');
+      expect(result.unit).toEqual(unit);
+      expect(catalogs.resolvePresentationUnitId).toHaveBeenCalledWith(
+        undefined,
+      );
+    });
+
+    it('usa el código y la unidad que elige el negocio', async () => {
+      prisma.product.count.mockResolvedValue(0);
+      prisma.product.findFirst.mockResolvedValue(null);
+      echoCreate();
+      catalogs.resolvePresentationUnitId.mockResolvedValue('u-kg');
+
+      await service.createProduct('owner-1', {
+        name: 'Hielo',
+        price: 3_000,
+        code: 'HIE-1',
+        unitId: 'u-kg',
+      });
+
+      const data = prisma.product.create.mock.calls[0][0].data;
+      expect(data).toMatchObject({ code: 'HIE-1', unitId: 'u-kg' });
+    });
+
+    it('no repite el código dentro del negocio', async () => {
+      prisma.product.count.mockResolvedValue(1);
+      // 1.ª búsqueda: el nombre (libre); 2.ª: el código (ocupado).
+      prisma.product.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'p-otro' });
+
+      await expect(
+        service.createProduct('owner-1', {
+          name: 'Hielo',
+          price: 3_000,
+          code: 'AGU-1',
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.product.create).not.toHaveBeenCalled();
     });
 
     it('no repite nombres sin importar mayúsculas', async () => {

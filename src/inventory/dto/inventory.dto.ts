@@ -1,8 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
+  IsIn,
   IsISO8601,
-  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -12,7 +13,14 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import {
+  REPORT_FORMATS,
+  REPORT_TYPES,
+  type InventoryReportFormat,
+  type InventoryReportType,
+} from '../report/inventory-report.model.js';
 import { PageQueryDto } from '../../common/dto/page.dto.js';
+import { ProductUnitDto } from '../../sales/dto/sale.dto.js';
 import {
   ProductCategory,
   StockMovementType,
@@ -27,9 +35,9 @@ export class StockEntryDto {
   @IsUUID()
   productId: string;
 
-  /** Unidades que entran. @example 24 */
-  @IsInt()
-  @Min(1)
+  /** Cantidad que entra, en la unidad de presentación del producto. @example 24 */
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
   @Max(MAX_STOCK)
   quantity: number;
 
@@ -54,8 +62,8 @@ export class StockAdjustmentDto {
   @IsUUID()
   productId: string;
 
-  /** Unidades que hay de verdad (conteo físico). @example 18 */
-  @IsInt()
+  /** Cantidad que hay de verdad (conteo físico), en la unidad del producto. @example 18 */
+  @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   @Max(MAX_STOCK)
   stock: number;
@@ -76,6 +84,10 @@ export class StockMovementsQueryDto extends PageQueryDto {
 
 export class InventoryItemDto {
   id: string;
+  /** Código interno (SKU). */
+  code: string | null;
+  /** Unidad de presentación. */
+  unit: ProductUnitDto;
   name: string;
   @ApiProperty({ enum: ProductCategory })
   category: ProductCategory;
@@ -183,4 +195,23 @@ export class InventoryValuationDto {
   categories: InventoryValuationCategoryDto[];
   totalCostValue: number;
   totalSaleValue: number;
+}
+
+export class InventoryReportQueryDto {
+  /** balance = saldo (cuánto hay); valuation = valoración (cuánto cuesta). */
+  @ApiProperty({ enum: REPORT_TYPES })
+  @IsIn(REPORT_TYPES)
+  type: InventoryReportType;
+
+  /** Por defecto pdf. */
+  @ApiProperty({ enum: REPORT_FORMATS, required: false })
+  @IsOptional()
+  @IsIn(REPORT_FORMATS)
+  format: InventoryReportFormat = 'pdf';
+
+  /** Solo en valoración: suma precio de venta y valor total a precio de venta. */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  includeSalePrice: boolean = false;
 }

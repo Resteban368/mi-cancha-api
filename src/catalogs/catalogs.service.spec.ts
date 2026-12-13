@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
   createPrismaMock,
@@ -142,6 +146,7 @@ describe('CatalogsService', () => {
   it('incluye las superficies activas en los catálogos de la app', async () => {
     prisma.amenity.findMany.mockResolvedValue([]);
     prisma.paymentMethod.findMany.mockResolvedValue([]);
+    prisma.presentationUnit.findMany.mockResolvedValue([]);
     prisma.courtSurface.findMany.mockResolvedValue([
       {
         id: 's1',
@@ -165,6 +170,126 @@ describe('CatalogsService', () => {
     ]);
     expect(prisma.courtSurface.findMany.mock.calls[0][0].where).toEqual({
       active: true,
+    });
+  });
+
+  describe('unidades de presentación', () => {
+    const kg = {
+      id: 'u-kg',
+      code: 'KILOGRAMO',
+      name: 'Kilogramo',
+      abbreviation: 'kg',
+      active: true,
+      sortOrder: 6,
+    };
+
+    it('las activas viajan en los catálogos de la app', async () => {
+      prisma.amenity.findMany.mockResolvedValue([]);
+      prisma.paymentMethod.findMany.mockResolvedValue([]);
+      prisma.courtSurface.findMany.mockResolvedValue([]);
+      prisma.presentationUnit.findMany.mockResolvedValue([kg]);
+
+      const result = await service.findActive();
+
+      expect(result.presentationUnits).toEqual([kg]);
+      expect(prisma.presentationUnit.findMany.mock.calls[0][0].where).toEqual({
+        active: true,
+      });
+    });
+
+    it('crea una al final de la lista', async () => {
+      prisma.presentationUnit.findUnique.mockResolvedValue(null);
+      prisma.presentationUnit.findFirst.mockResolvedValue({ sortOrder: 15 });
+      prisma.presentationUnit.create.mockImplementation(({ data }) => ({
+        id: 'u-new',
+        active: true,
+        ...data,
+      }));
+
+      const result = await service.createPresentationUnit({
+        code: 'ARROBA',
+        name: 'Arroba',
+        abbreviation: '@',
+      });
+
+      expect(result).toMatchObject({ abbreviation: '@', sortOrder: 16 });
+    });
+
+    it('no repite códigos', async () => {
+      prisma.presentationUnit.findUnique.mockResolvedValue(kg);
+      await expect(
+        service.createPresentationUnit({
+          code: 'KILOGRAMO',
+          name: 'Kilo',
+          abbreviation: 'kg',
+        }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('lista con la cantidad de productos que la usan', async () => {
+      prisma.presentationUnit.findMany.mockResolvedValue([
+        { ...kg, _count: { products: 4 } },
+      ]);
+      const [unit] = await service.findAllPresentationUnits();
+      expect(unit.usageCount).toBe(4);
+    });
+
+    it('no deja desactivar "Unidad", la de por defecto', async () => {
+      prisma.presentationUnit.findUnique.mockResolvedValue({
+        ...kg,
+        code: 'UNIDAD',
+      });
+      await expect(
+        service.updatePresentationUnit('u-kg', { active: false }),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.presentationUnit.update).not.toHaveBeenCalled();
+    });
+
+    it('editar una que no existe da 404', async () => {
+      prisma.presentationUnit.findUnique.mockResolvedValue(null);
+      await expect(
+        service.updatePresentationUnit('nope', { name: 'x' }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    describe('resolvePresentationUnitId', () => {
+      it('sin id usa "Unidad"', async () => {
+        prisma.presentationUnit.findFirst.mockResolvedValue({
+          ...kg,
+          id: 'u-und',
+          code: 'UNIDAD',
+        });
+        await expect(
+          service.resolvePresentationUnitId(undefined),
+        ).resolves.toBe('u-und');
+        expect(
+          prisma.presentationUnit.findFirst.mock.calls[0][0].where,
+        ).toEqual({ code: 'UNIDAD' });
+      });
+
+      it('rechaza una desactivada o inexistente', async () => {
+        prisma.presentationUnit.findFirst.mockResolvedValue({
+          ...kg,
+          active: false,
+        });
+        await expect(service.resolvePresentationUnitId('u-kg')).rejects.toThrow(
+          BadRequestException,
+        );
+        prisma.presentationUnit.findFirst.mockResolvedValue(null);
+        await expect(service.resolvePresentationUnitId('x')).rejects.toThrow(
+          BadRequestException,
+        );
+      });
+
+      it('conserva la que el producto ya tenía aunque se desactive después', async () => {
+        prisma.presentationUnit.findFirst.mockResolvedValue({
+          ...kg,
+          active: false,
+        });
+        await expect(
+          service.resolvePresentationUnitId('u-kg', 'u-kg'),
+        ).resolves.toBe('u-kg');
+      });
     });
   });
 });
