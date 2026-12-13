@@ -5,6 +5,7 @@ import { CashRegistersModule } from '../cash-registers/cash-registers.module.js'
 import { CatalogsModule } from '../catalogs/catalogs.module.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
+import { PaymentsReportService } from './report/payments-report.service.js';
 
 @Module({
   imports: [
@@ -14,6 +15,6 @@ import { PaymentsService } from './payments.service.js';
     CashLimitModule,
   ],
   controllers: [PaymentsController],
-  providers: [PaymentsService],
+  providers: [PaymentsService, PaymentsReportService],
 })
 export class PaymentsModule {}

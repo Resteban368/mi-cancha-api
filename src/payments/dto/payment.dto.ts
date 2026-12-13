@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsIn,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -12,6 +13,10 @@ import {
   Matches,
 } from 'class-validator';
 import { PaymentConcept, PaymentStatus } from '../../generated/prisma/enums.js';
+import {
+  PAYMENTS_REPORT_FORMATS,
+  type PaymentsReportFormat,
+} from '../report/payments-report.model.js';
 import { CATALOG_CODE_PATTERN } from '../../catalogs/dto/catalog.dto.js';
 
 export class PaymentsQueryDto {
@@ -19,6 +24,36 @@ export class PaymentsQueryDto {
   @IsOptional()
   @IsEnum(PaymentStatus)
   status?: PaymentStatus;
+}
+
+export class PaymentsReportQueryDto {
+  /** Primer día del informe (AAAA-MM-DD, hora de Colombia). Por defecto hoy. @example 2026-12-13 */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from debe ser AAAA-MM-DD' })
+  from?: string;
+
+  /** Último día del informe, inclusive (AAAA-MM-DD). Por defecto igual a `from`. @example 2026-12-13 */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to debe ser AAAA-MM-DD' })
+  to?: string;
+
+  /** Por defecto pdf. */
+  @ApiProperty({ enum: PAYMENTS_REPORT_FORMATS, required: false })
+  @IsOptional()
+  @IsIn(PAYMENTS_REPORT_FORMATS)
+  format: PaymentsReportFormat = 'pdf';
+
+  /** Código del método de pago (p. ej. NEQUI). Sin él entran todos. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  method?: string;
+
+  /** Parte del nombre del cliente. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  customer?: string;
 }
 
 export class CreatePaymentDto {

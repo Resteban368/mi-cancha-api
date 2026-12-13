@@ -58,9 +58,12 @@ export class PaymentsService {
    * splitPayments). Para repartir hace falta todo lo pagado en sus reservas,
    * aunque no esté en la lista.
    */
-  private async splits(
+  async splits(
     businessId: string,
-    payments: PaymentWithReservation[],
+    payments: Pick<
+      PaymentWithReservation,
+      'id' | 'amount' | 'status' | 'receivedAt' | 'reservationId' | 'saleId'
+    >[],
   ): Promise<Map<string, PaymentSplit>> {
     const ids = [...new Set(payments.flatMap((p) => p.reservationId ?? []))];
     const groups = ids.length

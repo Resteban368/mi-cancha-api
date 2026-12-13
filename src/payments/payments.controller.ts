@@ -7,8 +7,14 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { AuthPayload } from '../common/auth/auth-payload.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { Roles } from '../common/auth/roles.decorator.js';
@@ -17,16 +23,22 @@ import {
   CreatePaymentDto,
   PaymentDto,
   PaymentsQueryDto,
+  PaymentsReportQueryDto,
   RejectPaymentDto,
 } from './dto/payment.dto.js';
 import { PaymentsService } from './payments.service.js';
+import { PaymentsReportService } from './report/payments-report.service.js';
+import { todayInBogota } from './report/payments-report.model.js';
 
 @ApiTags('business / payments')
 @ApiBearerAuth()
 @Roles([UserRole.ADMIN_NEGOCIO])
 @Controller('business/payments')
 export class PaymentsController {
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly reportService: PaymentsReportService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Listar pagos (filtrables por estado)' })
@@ -35,6 +47,33 @@ export class PaymentsController {
     @Query() query: PaymentsQueryDto,
   ): Promise<PaymentDto[]> {
     return this.paymentsService.findAll(user.sub, query.status);
+  }
+
+  @Get('report')
+  @ApiOperation({
+    summary:
+      'Informe de pagos de un día o un rango de fechas, en PDF o Excel (pagos aprobados, con lo de cancha y lo de consumos)',
+  })
+  @ApiProduces(
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  async report(
+    @CurrentUser() user: AuthPayload,
+    @Query() query: PaymentsReportQueryDto,
+  ): Promise<StreamableFile> {
+    const from = query.from ?? query.to ?? todayInBogota();
+    const file = await this.reportService.generate(user.sub, {
+      from,
+      to: query.to ?? from,
+      format: query.format,
+      method: query.method,
+      customer: query.customer,
+    });
+    return new StreamableFile(file.buffer, {
+      type: file.contentType,
+      disposition: `attachment; filename="${file.filename}"`,
+    });
   }
 
   @Post()
