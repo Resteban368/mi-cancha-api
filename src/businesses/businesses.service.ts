@@ -22,7 +22,9 @@ import { BusinessDto, SaveBusinessDto } from './dto/business.dto.js';
 const businessInclude = {
   amenities: { select: { code: true }, orderBy: { sortOrder: 'asc' } },
   profileImages: profileImagesSelect,
-  subscription: { select: { isActive: true, trialEndsAt: true } },
+  subscription: {
+    select: { isActive: true, trialEndsAt: true, nextPayment: true },
+  },
   city: citySelect,
   courts: {
     where: { isActive: true },

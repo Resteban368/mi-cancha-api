@@ -8,7 +8,12 @@ import { ConfigService } from '@nestjs/config';
 import bcrypt from 'bcryptjs';
 import { Page, pageArgs, PageQueryDto } from '../common/dto/page.dto.js';
 import { publicApiUrl } from '../common/public-url.js';
-import { TRIAL_DAYS, TRIAL_PLAN_NAME, trialStatusOf } from '../common/trial.js';
+import {
+  planPeriodOf,
+  TRIAL_DAYS,
+  TRIAL_PLAN_NAME,
+  trialStatusOf,
+} from '../common/trial.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   PaymentStatus,
@@ -46,7 +51,6 @@ import {
 } from './dto/admin.dto.js';
 
 const BCRYPT_ROUNDS = 12;
-const SUBSCRIPTION_PERIOD_DAYS = 30;
 const RECENT_ITEMS = 10;
 
 const planSelect = {
@@ -261,6 +265,8 @@ export class ClientsService {
         ),
         since: subscription.since,
         nextPayment: subscription.nextPayment,
+        months: subscription.months,
+        ...planPeriodOf(subscription),
         isActive: subscription.isActive,
         autoBilling: subscription.autoBilling,
         ...trialStatusOf(subscription),
@@ -344,7 +350,7 @@ export class ClientsService {
           create: {
             planId: plan.id,
             courts: plan.pricedByCourts ? (dto.courts ?? 1) : null,
-            ...periodFor(plan.name),
+            ...periodFor(plan.name, dto.months),
             autoBilling: plan.monthlyPrice > 0,
           },
         },
@@ -400,13 +406,42 @@ export class ClientsService {
       });
       if (!plan) throw new NotFoundException('El plan no existe');
       // Cambiar de plan reinicia el periodo: un plan de pago quita la prueba y «Prueba» la reinicia.
-      planPeriod = periodFor(plan.name);
+      // Volver a asignar el mismo plan de pago es una renovación: suma desde el vencimiento.
+      const current = business.subscription;
+      const renewing =
+        !!current && current.planId === plan.id && !current.trialEndsAt;
+      planPeriod = periodFor(
+        plan.name,
+        dto.months,
+        renewing ? current.nextPayment : undefined,
+      );
       assertCourtsAllowed(plan, dto.courts);
       courts = plan.pricedByCourts
         ? (dto.courts ??
           business.subscription?.courts ??
           courtsForActive(business._count.courts))
         : null;
+    } else if (dto.months !== undefined) {
+      // Renovar el plan actual: suma los meses a su vencimiento (o desde hoy si ya venció).
+      const current = business.subscription;
+      if (!current) {
+        throw new ConflictException(
+          'El cliente no tiene plan: indica planId para asignarle uno',
+        );
+      }
+      if (current.trialEndsAt) {
+        throw new ConflictException(
+          'El cliente está en prueba gratuita: asígnale un plan de pago para contratar meses',
+        );
+      }
+      planPeriod = periodFor(
+        current.plan.name,
+        dto.months,
+        current.nextPayment,
+      );
+      if (dto.courts !== undefined) {
+        assertCourtsAllowed(current.plan, dto.courts);
+      }
     } else if (dto.courts !== undefined) {
       if (!business.subscription) {
         throw new ConflictException(
@@ -635,19 +670,53 @@ function courtsForActive(activeCourts: number): number {
   return Math.min(Math.max(activeCourts, 1), MAX_PRICED_COURTS);
 }
 
-/** Próximo cobro y fin de prueba para un plan recién asignado. */
-function periodFor(planName: string | undefined): {
+/**
+ * Vencimiento, fin de prueba y meses de un plan recién asignado o renovado.
+ * En un plan de pago el periodo son [months] meses (1 por defecto) contados
+ * desde hoy, o desde [extendFrom] si esa fecha aún no llega (renovación
+ * anticipada: no se pierden los días que sobraban). Limpia el aviso de
+ * vencimiento para que se avise de nuevo en el siguiente periodo.
+ */
+export function periodFor(
+  planName: string | undefined,
+  months = 1,
+  extendFrom?: Date,
+  now = new Date(),
+): {
   nextPayment: Date;
   trialEndsAt: Date | null;
+  months: number | null;
+  expiryNoticeAt: null;
 } {
   if (planName === TRIAL_PLAN_NAME) {
-    const trialEndsAt = addDays(new Date(), TRIAL_DAYS);
-    return { nextPayment: trialEndsAt, trialEndsAt };
+    const trialEndsAt = addDays(now, TRIAL_DAYS);
+    return {
+      nextPayment: trialEndsAt,
+      trialEndsAt,
+      months: null,
+      expiryNoticeAt: null,
+    };
   }
+  const base = extendFrom && extendFrom > now ? extendFrom : now;
   return {
-    nextPayment: addDays(new Date(), SUBSCRIPTION_PERIOD_DAYS),
+    nextPayment: addMonths(base, months),
     trialEndsAt: null,
+    months,
+    expiryNoticeAt: null,
   };
+}
+
+/** Suma meses de calendario; si el día no existe (31 + 1 mes) cae al último del mes. */
+export function addMonths(date: Date, months: number): Date {
+  const result = new Date(date.getTime());
+  const day = result.getUTCDate();
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDay = new Date(
+    Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  result.setUTCDate(Math.min(day, lastDay));
+  return result;
 }
 
 function addDays(date: Date, days: number): Date {
@@ -673,6 +742,7 @@ function toClientDto(b: ClientRecord, salesPrice: number): ClientDto {
     ...monthlyBill(plan?.monthlyPrice ?? 0, b.salesModuleEnabled, salesPrice),
     subscriptionActive: b.subscription?.isActive ?? false,
     nextPayment: b.subscription?.nextPayment ?? null,
+    ...planPeriodOf(b.subscription),
     ...trialStatusOf(b.subscription),
     activeCourts: b._count.courts,
   };

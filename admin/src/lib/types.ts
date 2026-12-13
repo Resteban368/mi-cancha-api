@@ -85,6 +85,10 @@ export interface Client {
   totalMonthlyPrice: number;
   subscriptionActive: boolean;
   nextPayment: string | null;
+  planDaysLeft: number | null;
+  inGrace: boolean;
+  graceEndsAt: string | null;
+  planExpired: boolean;
   /** Fin de la prueba gratuita; null si el plan es de pago. */
   trialEndsAt: string | null;
   trialDaysLeft: number | null;
@@ -189,6 +193,12 @@ export interface ClientDetail {
     totalMonthlyPrice: number;
     since: string;
     nextPayment: string;
+    /** Meses de la última asignación o renovación; null en la prueba. */
+    months: number | null;
+    planDaysLeft: number | null;
+    inGrace: boolean;
+    graceEndsAt: string | null;
+    planExpired: boolean;
     isActive: boolean;
     autoBilling: boolean;
     trialEndsAt: string | null;

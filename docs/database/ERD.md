@@ -456,6 +456,9 @@ No aparece en el catálogo ni en los selectores de plan existente."
     Boolean autoBilling
     DateTime trialEndsAt "opcional · Fin de la prueba gratuita; null si el plan es de pago. Vencida la fecha, el negocio queda
 como sin plan activo (solo consulta) hasta que se le asigne uno."
+    Int months "opcional · Meses que se contrataron en la última asignación o renovación de un plan de pago (null en la prueba).
+El plan termina en nextPayment; pasados 3 días de gracia el negocio queda en solo consulta."
+    DateTime expiryNoticeAt "opcional · Cuándo se avisó que el plan está por vencer; se limpia al renovar para avisar en el siguiente periodo."
   }
   OtpCode {
     String id PK
@@ -1139,7 +1142,7 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 | `CashShiftCloseType` | `PARCIAL`, `FINAL` |
 | `StockMovementType` | `ENTRADA`, `AJUSTE`, `VENTA`, `ANULACION` |
 | `AuditCategory` | `ADMIN`, `SECURITY` |
-| `NotificationType` | `NEW_RESERVATION`, `ADMIN_BROADCAST`, `CASH_LIMIT` |
+| `NotificationType` | `NEW_RESERVATION`, `ADMIN_BROADCAST`, `CASH_LIMIT`, `SUBSCRIPTION_EXPIRING` |
 | `CouponRewardType` | `FREE_COURT`, `PERCENT` |
 | `CouponCardStatus` | `IN_PROGRESS`, `EARNED`, `REDEEMED` |
 

@@ -270,7 +270,11 @@ describe('OnlineBookingService', () => {
     latitude: 1.61,
     longitude: -75.6,
     onlineBookingEnabled: true,
-    subscription: { isActive: true },
+    subscription: {
+      isActive: true,
+      trialEndsAt: null,
+      nextPayment: new Date('2099-01-01T00:00:00Z'),
+    },
     profileImages: [{ id: 'img-1' }],
     amenities: [{ code: 'WIFI', name: 'WiFi' }],
     courts: [
@@ -355,7 +359,16 @@ describe('OnlineBookingService', () => {
 
   it.each([
     [{ onlineBookingEnabled: false }, 'DISABLED'],
-    [{ subscription: { isActive: false } }, 'PLAN_INACTIVE'],
+    [
+      {
+        subscription: {
+          isActive: false,
+          trialEndsAt: null,
+          nextPayment: new Date('2099-01-01T00:00:00Z'),
+        },
+      },
+      'PLAN_INACTIVE',
+    ],
     [{ courts: [] }, 'NO_COURTS'],
   ])('indica por qué no se puede reservar (%o)', async (overrides, reason) => {
     prisma.business.findUnique.mockResolvedValue(business(overrides));

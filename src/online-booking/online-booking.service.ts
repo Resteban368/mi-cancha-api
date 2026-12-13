@@ -67,7 +67,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const businessInclude = {
   city: citySelect,
-  subscription: { select: { isActive: true, trialEndsAt: true } },
+  subscription: {
+    select: { isActive: true, trialEndsAt: true, nextPayment: true },
+  },
   profileImages: profileImagesSelect,
   amenities: {
     where: { active: true },

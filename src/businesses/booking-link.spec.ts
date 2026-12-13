@@ -4,7 +4,11 @@ import { toBookingLink, type BookingLinkSource } from './booking-link.js';
 const ready: BookingLinkSource = {
   slug: 'el-golazo',
   onlineBookingEnabled: true,
-  subscription: { isActive: true, trialEndsAt: null },
+  subscription: {
+    isActive: true,
+    trialEndsAt: null,
+    nextPayment: new Date('2099-01-01T00:00:00Z'),
+  },
   courts: [{ photos: [{ slot: CourtPhotoSlot.MAIN }] }],
 };
 
@@ -46,7 +50,11 @@ describe('toBookingLink', () => {
     expect(
       toBookingLink('https://api.test', {
         ...ready,
-        subscription: { isActive: false, trialEndsAt: null },
+        subscription: {
+          isActive: false,
+          trialEndsAt: null,
+          nextPayment: new Date('2099-01-01T00:00:00Z'),
+        },
       }).unavailableReason,
     ).toBe('PLAN_INACTIVE');
   });

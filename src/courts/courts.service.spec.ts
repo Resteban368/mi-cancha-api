@@ -43,6 +43,8 @@ const dto: CreateCourtDto = {
 
 const subscription = (courtLimit: number, isActive = true) => ({
   isActive,
+  trialEndsAt: null,
+  nextPayment: new Date('2099-01-01T00:00:00Z'),
   plan: { name: 'Básico', courtLimit },
 });
 

@@ -1,6 +1,9 @@
 import { ApiProperty, OmitType, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { MAX_PRICED_COURTS } from '../../common/plan-pricing.js';
+
+/** Máximo de meses que se pueden contratar de una vez. */
+export const MAX_SUBSCRIPTION_MONTHS = 36;
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -123,6 +126,13 @@ export class CreateClientDto {
   @Min(1)
   @Max(MAX_PRICED_COURTS)
   courts?: number;
+
+  /** Meses contratados (1 a 36), solo en un plan de pago. Por defecto 1. @example 3 */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_SUBSCRIPTION_MONTHS)
+  months?: number;
 }
 
 export class UpdateModulesDto {
@@ -147,6 +157,18 @@ export class UpdateSubscriptionDto {
   @Min(1)
   @Max(MAX_PRICED_COURTS)
   courts?: number;
+
+  /**
+   * Meses contratados (1 a 36), solo en un plan de pago. Con planId asigna ese
+   * plan por esos meses; sin planId renueva el actual: suma los meses a su fecha
+   * de vencimiento si aún está vigente, o desde hoy si ya venció.
+   * @example 3
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_SUBSCRIPTION_MONTHS)
+  months?: number;
 
   @IsOptional()
   @IsBoolean()
@@ -183,6 +205,13 @@ export class ClientDto {
   /** false si el cliente está suspendido (aparte de si su prueba venció: ver trialExpired). */
   subscriptionActive: boolean;
   nextPayment: Date | null;
+  /** Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba. */
+  planDaysLeft: number | null;
+  /** Venció pero sigue operando 3 días de gracia. */
+  inGrace: boolean;
+  graceEndsAt: Date | null;
+  /** Venció y pasó la gracia: solo consulta hasta renovar. */
+  planExpired: boolean;
   /** Fin de la prueba gratuita; null si el plan es de pago. */
   trialEndsAt: Date | null;
   /** Días que le quedan de prueba (0 si vence hoy); null si no está en prueba. */
@@ -286,6 +315,16 @@ export class ClientSubscriptionDto {
   totalMonthlyPrice: number;
   since: Date;
   nextPayment: Date;
+  /** Meses de la última asignación o renovación; null en la prueba. */
+  months: number | null;
+  /** Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba. */
+  planDaysLeft: number | null;
+  /** Venció pero sigue operando 3 días de gracia. */
+  inGrace: boolean;
+  /** Hasta cuándo opera en gracia; null en la prueba. */
+  graceEndsAt: Date | null;
+  /** Venció y pasó la gracia: solo consulta hasta renovar. */
+  planExpired: boolean;
   isActive: boolean;
   autoBilling: boolean;
 }

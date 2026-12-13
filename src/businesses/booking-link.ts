@@ -7,7 +7,11 @@ import type { BookingLinkDto } from './dto/business.dto.js';
 export interface BookingLinkSource {
   slug: string | null;
   onlineBookingEnabled: boolean;
-  subscription: { isActive: boolean; trialEndsAt: Date | null } | null;
+  subscription: {
+    isActive: boolean;
+    trialEndsAt: Date | null;
+    nextPayment: Date;
+  } | null;
   /** Solo las canchas activas. */
   courts: { photos: { slot: CourtPhotoSlot }[] }[];
 }

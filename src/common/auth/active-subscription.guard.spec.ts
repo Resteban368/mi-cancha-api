@@ -18,6 +18,8 @@ function contextWith(
   } as unknown as ExecutionContext;
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
 describe('ActiveSubscriptionGuard', () => {
   let prisma: PrismaMock;
   let guard: ActiveSubscriptionGuard;
@@ -40,7 +42,11 @@ describe('ActiveSubscriptionGuard', () => {
 
   it('permite escribir con el plan activo', async () => {
     prisma.business.findUnique.mockResolvedValue({
-      subscription: { isActive: true },
+      subscription: {
+        isActive: true,
+        trialEndsAt: null,
+        nextPayment: new Date(Date.now() + 10 * DAY),
+      },
     });
     await expect(guard.canActivate(contextWith('POST'))).resolves.toBe(true);
   });
@@ -51,7 +57,14 @@ describe('ActiveSubscriptionGuard', () => {
   });
 
   it.each([
-    ['suspendido', { isActive: false }],
+    [
+      'suspendido',
+      {
+        isActive: false,
+        trialEndsAt: null,
+        nextPayment: new Date(Date.now() + 10 * DAY),
+      },
+    ],
     ['sin plan', null],
   ])(
     'bloquea crear, editar y borrar con el plan %s',
@@ -73,7 +86,8 @@ describe('ActiveSubscriptionGuard', () => {
     prisma.business.findUnique.mockResolvedValue({
       subscription: {
         isActive: true,
-        trialEndsAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+        trialEndsAt: new Date(Date.now() + 5 * DAY),
+        nextPayment: new Date(Date.now() + 5 * DAY),
       },
     });
     await expect(guard.canActivate(contextWith('POST'))).resolves.toBe(true);
@@ -84,6 +98,7 @@ describe('ActiveSubscriptionGuard', () => {
       subscription: {
         isActive: true,
         trialEndsAt: new Date(Date.now() - 1000),
+        nextPayment: new Date(Date.now() - 1000),
       },
     });
     const error = await guard
@@ -93,6 +108,38 @@ describe('ActiveSubscriptionGuard', () => {
     expect((error as ForbiddenException).getResponse()).toMatchObject({
       code: 'TRIAL_EXPIRED',
     });
+    await expect(guard.canActivate(contextWith('GET'))).resolves.toBe(true);
+  });
+
+  it('un plan vencido sigue operando durante los 3 días de gracia', async () => {
+    prisma.business.findUnique.mockResolvedValue({
+      subscription: {
+        isActive: true,
+        trialEndsAt: null,
+        nextPayment: new Date(Date.now() - 1 * DAY),
+      },
+    });
+    await expect(guard.canActivate(contextWith('POST'))).resolves.toBe(true);
+  });
+
+  it('pasada la gracia solo deja consultar y avisa con SUBSCRIPTION_EXPIRED', async () => {
+    prisma.business.findUnique.mockResolvedValue({
+      subscription: {
+        isActive: true,
+        trialEndsAt: null,
+        nextPayment: new Date(Date.now() - 4 * DAY),
+      },
+    });
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const error = await guard
+        .canActivate(contextWith(method))
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect((error as ForbiddenException).getResponse()).toMatchObject({
+        code: 'SUBSCRIPTION_EXPIRED',
+        message: expect.stringContaining('venció el'),
+      });
+    }
     await expect(guard.canActivate(contextWith('GET'))).resolves.toBe(true);
   });
 });

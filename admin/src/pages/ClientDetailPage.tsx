@@ -426,17 +426,20 @@ function SubscriptionCard({
   // la otra vista (para crear uno nuevo o volver al catálogo).
   const [mode, setMode] = useState<'auto' | 'custom' | 'catalog'>('auto');
   const showCustomForm = mode === 'custom' || (mode === 'auto' && isCustom);
+  const [months, setMonths] = useState(1);
 
   // Los planes a medida de otros negocios no se ofrecen aquí.
   const catalogPlans = plans.filter((plan) => !plan.isCustom);
   const currentPlan = catalogPlans.find((plan) => plan.id === subscription?.plan.id);
 
-  async function update(body: { planId?: string; courts?: number; isActive?: boolean }) {
+  async function update(body: { planId?: string; courts?: number; months?: number; isActive?: boolean }) {
     setBusy(true);
     try {
       await api(`/admin/clients/${client.id}/subscription`, { method: 'PATCH', body });
       notify(
-        body.isActive === undefined
+        body.months !== undefined && body.planId === undefined
+          ? `Plan de ${client.name} renovado por ${body.months} mes(es)`
+          : body.isActive === undefined
           ? `Plan de ${client.name} actualizado`
           : `${client.name} ${body.isActive ? 'reactivado' : 'suspendido'}`,
       );
@@ -502,7 +505,7 @@ function SubscriptionCard({
                 className="mt-1 h-9"
                 value={subscription?.plan.id ?? ''}
                 disabled={busy || catalogPlans.length === 0}
-                onChange={(e) => update({ planId: e.target.value })}
+                onChange={(e) => update({ planId: e.target.value, months })}
               >
                 {!subscription && <option value="">Sin plan</option>}
                 {catalogPlans.map((plan) => (
@@ -511,6 +514,26 @@ function SubscriptionCard({
                   </option>
                 ))}
               </Select>
+              <div className="mt-1 flex items-center gap-2">
+                <Select
+                  aria-label="Meses contratados"
+                  className="h-8 w-32"
+                  value={months}
+                  disabled={busy}
+                  onChange={(e) => setMonths(Number(e.target.value))}
+                >
+                  {[1, 2, 3, 6, 12, 24].map((m) => (
+                    <option key={m} value={m}>
+                      {m === 1 ? '1 mes' : `${m} meses`}
+                    </option>
+                  ))}
+                </Select>
+                {subscription && !subscription.trialEndsAt && (
+                  <Button size="sm" disabled={busy} onClick={() => update({ months })}>
+                    Renovar
+                  </Button>
+                )}
+              </div>
               <button
                 type="button"
                 className="mt-1 text-xs text-fg-3 underline underline-offset-2 hover:text-fg-2"
@@ -568,7 +591,13 @@ function SubscriptionCard({
               <span className="block text-xs text-fg-3">
                 {subscription.trialEndsAt
                   ? 'Fin de la prueba gratuita'
-                  : subscription.autoBilling
+                  : subscription.planExpired
+                    ? 'Plan vencido: solo consulta hasta renovar'
+                    : subscription.inGrace
+                      ? `Vencido: en gracia hasta el ${formatDate(subscription.graceEndsAt ?? subscription.nextPayment)}`
+                      : subscription.months
+                        ? `Vence · ${subscription.months} mes(es) contratados`
+                        : subscription.autoBilling
                     ? 'Cobro automático'
                     : 'Cobro manual'}
               </span>

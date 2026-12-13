@@ -25,7 +25,7 @@ export class SubscriptionDto {
   /** Canchas activas en este momento. */
   courtsInUse: number;
   benefits: PlanBenefitDto[];
-  /** false si está suspendido o si su prueba gratuita ya venció. */
+  /** false si está suspendido, si su prueba venció o si su plan de pago venció y pasó la gracia. */
   isActive: boolean;
   autoBilling: boolean;
   /** Fin de la prueba gratuita; null si el plan es de pago. */
@@ -34,6 +34,16 @@ export class SubscriptionDto {
   trialDaysLeft: number | null;
   /** La prueba ya venció: debe comprar un plan para seguir operando. */
   trialExpired: boolean;
+  /** Meses de la última asignación o renovación del plan de pago; null en la prueba. */
+  months: number | null;
+  /** Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba. */
+  planDaysLeft: number | null;
+  /** El plan de pago venció pero todavía opera durante sus días de gracia. */
+  inGrace: boolean;
+  /** Hasta cuándo opera en gracia; null en la prueba. */
+  graceEndsAt: Date | null;
+  /** Venció y pasó la gracia: solo consulta hasta renovar. */
+  planExpired: boolean;
   /**
    * Plan al que puede mejorar: el más barato que cuesta más que el actual;
    * null si ya tiene el plan más caro.

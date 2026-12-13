@@ -994,20 +994,25 @@ model BillingSettings {
 
 /// Plan que tiene contratado un negocio, su estado (activo o suspendido) y la fecha del próximo cobro.
 model Subscription {
-  id          String    @id @default(uuid())
-  businessId  String    @unique
-  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  planId      String
-  plan        Plan      @relation(fields: [planId], references: [id])
+  id             String    @id @default(uuid())
+  businessId     String    @unique
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  planId         String
+  plan           Plan      @relation(fields: [planId], references: [id])
   /// Canchas contratadas en un plan por canchas; null en los demás planes.
-  courts      Int?
-  since       DateTime  @default(now())
-  nextPayment DateTime
-  isActive    Boolean   @default(true)
-  autoBilling Boolean   @default(true)
+  courts         Int?
+  since          DateTime  @default(now())
+  nextPayment    DateTime
+  isActive       Boolean   @default(true)
+  autoBilling    Boolean   @default(true)
   /// Fin de la prueba gratuita; null si el plan es de pago. Vencida la fecha, el negocio queda
   /// como sin plan activo (solo consulta) hasta que se le asigne uno.
-  trialEndsAt DateTime?
+  trialEndsAt    DateTime?
+  /// Meses que se contrataron en la última asignación o renovación de un plan de pago (null en la prueba).
+  /// El plan termina en nextPayment; pasados 3 días de gracia el negocio queda en solo consulta.
+  months         Int?
+  /// Cuándo se avisó que el plan está por vencer; se limpia al renovar para avisar en el siguiente periodo.
+  expiryNoticeAt DateTime?
 }
 
 /// Códigos de un solo uso (OTP) enviados por SMS para verificar un celular. Se
@@ -1121,6 +1126,8 @@ enum NotificationType {
   ADMIN_BROADCAST
   /// La caja está por llegar (o llegó) al tope de efectivo.
   CASH_LIMIT
+  /// El plan del negocio vence en pocos días.
+  SUBSCRIPTION_EXPIRING
 }
 
 /// Aviso que el super admin envió a los negocios: el historial del panel.

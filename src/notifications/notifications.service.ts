@@ -74,6 +74,14 @@ function toNotificationDto(
   };
 }
 
+/** Qué avisar cuando el plan de pago está por vencer. */
+export interface SubscriptionExpiringNotice {
+  businessId: string;
+  planName: string;
+  endsAt: Date;
+  graceEndsAt: Date;
+}
+
 /** Qué avisar cuando la caja se acerca al tope de efectivo. */
 export interface CashLimitNotice {
   businessId: string;
@@ -213,6 +221,46 @@ export class NotificationsService {
     } catch (error) {
       this.logger.error(
         `No se pudo notificar el tope de caja ${info.businessId}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /**
+   * Avisa al dueño que su plan de pago vence pronto y qué pasa si no lo
+   * renueva. Nunca lanza error: es un recordatorio.
+   */
+  async notifySubscriptionExpiring(
+    info: SubscriptionExpiringNotice,
+  ): Promise<void> {
+    try {
+      const business = await this.prisma.business.findUnique({
+        where: { id: info.businessId },
+        select: { ownerId: true },
+      });
+      if (!business) return;
+      const past = info.endsAt <= new Date();
+      const day = (date: Date) =>
+        date.toLocaleDateString('es-CO', {
+          day: 'numeric',
+          month: 'long',
+          timeZone: 'America/Bogota',
+        });
+      await this.deliver(business.ownerId, {
+        type: NotificationType.SUBSCRIPTION_EXPIRING,
+        title: past ? 'Tu plan venció' : 'Tu plan está por vencer',
+        body: past
+          ? `Tu plan ${info.planName} venció el ${day(info.endsAt)}. Tienes 3 días de gracia (hasta el ${day(info.graceEndsAt)}); después solo podrás consultar tu información: no podrás crear reservas, cobros ni ventas, y tu link de reservas dejará de recibir jugadores. Contacta a Mi Cancha para renovar.`
+          : `Tu plan ${info.planName} vence el ${day(info.endsAt)}. Si no lo renuevas, tendrás 3 días de gracia (hasta el ${day(info.graceEndsAt)}) y después solo podrás consultar tu información: no podrás crear reservas, cobros ni ventas, y tu link de reservas dejará de recibir jugadores. Contacta a Mi Cancha para renovar.`,
+        url: '/negocio/cuenta',
+        tag: 'plan-por-vencer',
+        data: {
+          endsAt: info.endsAt.toISOString(),
+          graceEndsAt: info.graceEndsAt.toISOString(),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo avisar el vencimiento del plan ${info.businessId}: ${(error as Error).message}`,
       );
     }
   }

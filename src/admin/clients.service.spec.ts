@@ -14,7 +14,7 @@ import {
 import { UserRole } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FileStorage } from '../storage/file-storage.js';
-import { ClientsService } from './clients.service.js';
+import { ClientsService, addMonths, periodFor } from './clients.service.js';
 
 const dto = {
   fullName: 'Marcela Ruiz',
@@ -221,6 +221,202 @@ describe('ClientsService', () => {
       await expect(
         service.updateSubscription('biz-1', { courts: 3 }),
       ).rejects.toThrow(ConflictException);
+    });
+  });
+
+  describe('meses contratados', () => {
+    const NOW = new Date('2026-12-13T12:00:00Z');
+    const basic = { id: 'plan-1', name: 'Básico', monthlyPrice: 89_000 };
+
+    it('addMonths suma meses de calendario y no se pasa del fin de mes', () => {
+      expect(addMonths(new Date('2026-12-13T12:00:00Z'), 3)).toEqual(
+        new Date('2027-03-13T12:00:00Z'),
+      );
+      expect(addMonths(new Date('2026-01-31T12:00:00Z'), 1)).toEqual(
+        new Date('2026-02-28T12:00:00Z'),
+      );
+      expect(addMonths(new Date('2026-11-30T12:00:00Z'), 3)).toEqual(
+        new Date('2027-02-28T12:00:00Z'),
+      );
+      expect(addMonths(new Date('2026-12-13T12:00:00Z'), 12)).toEqual(
+        new Date('2027-12-13T12:00:00Z'),
+      );
+    });
+
+    describe('periodFor', () => {
+      it('plan de pago: por defecto 1 mes desde hoy', () => {
+        expect(periodFor('Básico', undefined, undefined, NOW)).toEqual({
+          nextPayment: new Date('2027-01-13T12:00:00Z'),
+          trialEndsAt: null,
+          months: 1,
+          expiryNoticeAt: null,
+        });
+      });
+
+      it('suma desde el vencimiento si aún está vigente', () => {
+        const ends = new Date('2026-12-20T12:00:00Z');
+        expect(periodFor('Básico', 3, ends, NOW).nextPayment).toEqual(
+          new Date('2027-03-20T12:00:00Z'),
+        );
+      });
+
+      it('si ya venció suma desde hoy, no desde la fecha vieja', () => {
+        const ended = new Date('2026-11-01T12:00:00Z');
+        expect(periodFor('Básico', 3, ended, NOW).nextPayment).toEqual(
+          new Date('2027-03-13T12:00:00Z'),
+        );
+      });
+
+      it('la prueba son 15 días y no lleva meses', () => {
+        const trial = periodFor('Prueba', 6, undefined, NOW);
+        expect(trial.months).toBeNull();
+        expect(trial.trialEndsAt).toEqual(new Date('2026-12-28T12:00:00Z'));
+        expect(trial.nextPayment).toEqual(trial.trialEndsAt);
+      });
+    });
+
+    it('asignar un plan de pago guarda los meses y limpia el aviso', async () => {
+      prisma.business.findUnique.mockResolvedValue({
+        id: 'biz-1',
+        subscription: {
+          planId: 'plan-trial',
+          trialEndsAt: new Date('2026-12-01'),
+          plan: { name: 'Prueba' },
+        },
+        _count: { courts: 1 },
+      });
+      prisma.plan.findUnique.mockResolvedValue({
+        ...basic,
+        pricedByCourts: false,
+      });
+      prisma.business.findUniqueOrThrow.mockResolvedValue(storedClient);
+
+      await service.updateSubscription('biz-1', {
+        planId: 'plan-1',
+        months: 6,
+      });
+
+      const { data } = prisma.subscription.update.mock.calls[0][0];
+      expect(data).toMatchObject({
+        planId: 'plan-1',
+        months: 6,
+        trialEndsAt: null,
+        expiryNoticeAt: null,
+      });
+      const expected = addMonths(new Date(), 6).getTime();
+      expect(Math.abs(data.nextPayment.getTime() - expected)).toBeLessThan(
+        5000,
+      );
+    });
+
+    it('renovar sin planId suma los meses al vencimiento vigente', async () => {
+      const ends = new Date(Date.now() + 10 * 86_400_000);
+      prisma.business.findUnique.mockResolvedValue({
+        id: 'biz-1',
+        subscription: {
+          planId: 'plan-1',
+          trialEndsAt: null,
+          nextPayment: ends,
+          plan: basic,
+        },
+        _count: { courts: 1 },
+      });
+      prisma.business.findUniqueOrThrow.mockResolvedValue(storedClient);
+
+      await service.updateSubscription('biz-1', { months: 2 });
+
+      const { data } = prisma.subscription.update.mock.calls[0][0];
+      expect(data.nextPayment).toEqual(addMonths(ends, 2));
+      expect(data).toMatchObject({ months: 2, expiryNoticeAt: null });
+    });
+
+    it('volver a asignar el mismo plan también renueva desde el vencimiento', async () => {
+      const ends = new Date(Date.now() + 10 * 86_400_000);
+      prisma.business.findUnique.mockResolvedValue({
+        id: 'biz-1',
+        subscription: {
+          planId: 'plan-1',
+          trialEndsAt: null,
+          nextPayment: ends,
+          plan: basic,
+        },
+        _count: { courts: 1 },
+      });
+      prisma.plan.findUnique.mockResolvedValue({
+        ...basic,
+        pricedByCourts: false,
+      });
+      prisma.business.findUniqueOrThrow.mockResolvedValue(storedClient);
+
+      await service.updateSubscription('biz-1', {
+        planId: 'plan-1',
+        months: 1,
+      });
+
+      expect(
+        prisma.subscription.update.mock.calls[0][0].data.nextPayment,
+      ).toEqual(addMonths(ends, 1));
+    });
+
+    it('renovar un plan ya vencido cuenta desde hoy', async () => {
+      prisma.business.findUnique.mockResolvedValue({
+        id: 'biz-1',
+        subscription: {
+          planId: 'plan-1',
+          trialEndsAt: null,
+          nextPayment: new Date('2026-01-01'),
+          plan: basic,
+        },
+        _count: { courts: 1 },
+      });
+      prisma.business.findUniqueOrThrow.mockResolvedValue(storedClient);
+
+      await service.updateSubscription('biz-1', { months: 1 });
+
+      const { data } = prisma.subscription.update.mock.calls[0][0];
+      const expected = addMonths(new Date(), 1).getTime();
+      expect(Math.abs(data.nextPayment.getTime() - expected)).toBeLessThan(
+        5000,
+      );
+    });
+
+    it('no se pueden contratar meses en la prueba ni sin plan', async () => {
+      prisma.business.findUnique.mockResolvedValueOnce({
+        id: 'biz-1',
+        subscription: {
+          trialEndsAt: new Date(Date.now() + 86_400_000),
+          plan: { name: 'Prueba' },
+        },
+        _count: { courts: 1 },
+      });
+      await expect(
+        service.updateSubscription('biz-1', { months: 3 }),
+      ).rejects.toThrow(ConflictException);
+
+      prisma.business.findUnique.mockResolvedValueOnce({
+        id: 'biz-1',
+        subscription: null,
+        _count: { courts: 1 },
+      });
+      await expect(
+        service.updateSubscription('biz-1', { months: 3 }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('un cliente nuevo con plan de pago nace con los meses indicados', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.plan.findUnique.mockResolvedValue({
+        ...basic,
+        pricedByCourts: false,
+      });
+      prisma.business.create.mockResolvedValue(storedClient);
+      prisma.city.count.mockResolvedValue(1);
+
+      await service.create({ ...dto, months: 12 });
+
+      const created =
+        prisma.business.create.mock.calls[0][0].data.subscription.create;
+      expect(created).toMatchObject({ months: 12 });
     });
   });
 

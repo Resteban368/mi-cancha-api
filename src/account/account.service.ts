@@ -1,5 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { isSubscriptionUsable, trialStatusOf } from '../common/trial.js';
+import {
+  GRACE_DAYS,
+  isSubscriptionUsable,
+  planPeriodOf,
+  trialStatusOf,
+} from '../common/trial.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { UserRole } from '../generated/prisma/enums.js';
 import {
   monthlyBill,
@@ -21,7 +27,10 @@ const ROLE_LABELS: Record<UserRole, string> = {
 
 @Injectable()
 export class AccountService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async getAccount(userId: string): Promise<BusinessAccountDto> {
     const user = await this.prisma.user.findUnique({
@@ -62,8 +71,11 @@ export class AccountService {
         isActive: isSubscriptionUsable(subscription),
         autoBilling: subscription.autoBilling,
         ...trialStatusOf(subscription),
+        months: subscription.months,
+        ...planPeriodOf(subscription),
         nextPlanName: nextPlan?.name ?? null,
       };
+      await this.noticeExpiringPlan(user.business.id, subscription);
     }
 
     return {
@@ -82,6 +94,46 @@ export class AccountService {
         },
       },
     };
+  }
+
+  /**
+   * Avisa una sola vez por periodo que el plan de pago vence en 3 días o menos
+   * (o ya venció). Se revisa al consultar la cuenta: la app lo hace al abrir.
+   */
+  private async noticeExpiringPlan(
+    businessId: string,
+    subscription: {
+      id: string;
+      trialEndsAt: Date | null;
+      nextPayment: Date;
+      expiryNoticeAt: Date | null;
+      isActive: boolean;
+      plan: { name: string };
+    },
+  ): Promise<void> {
+    const { planDaysLeft, planExpired, graceEndsAt } =
+      planPeriodOf(subscription);
+    if (
+      planDaysLeft === null ||
+      planDaysLeft > GRACE_DAYS ||
+      planExpired ||
+      !subscription.isActive ||
+      subscription.expiryNoticeAt
+    ) {
+      return;
+    }
+    // updateMany con expiryNoticeAt null en el filtro evita avisar dos veces en paralelo.
+    const { count } = await this.prisma.subscription.updateMany({
+      where: { id: subscription.id, expiryNoticeAt: null },
+      data: { expiryNoticeAt: new Date() },
+    });
+    if (count === 0) return;
+    await this.notifications.notifySubscriptionExpiring({
+      businessId,
+      planName: subscription.plan.name,
+      endsAt: subscription.nextPayment,
+      graceEndsAt: graceEndsAt!,
+    });
   }
 }
 
