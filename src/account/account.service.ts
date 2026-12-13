@@ -62,6 +62,7 @@ export class AccountService {
           terms.monthlyPrice,
           user.business.salesModuleEnabled,
           await salesModuleListPrice(this.prisma),
+          subscription,
         ),
         since: subscription.since,
         nextPayment: subscription.nextPayment,

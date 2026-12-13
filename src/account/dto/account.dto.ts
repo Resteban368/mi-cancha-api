@@ -17,7 +17,9 @@ export class SubscriptionDto {
   monthlyPrice: number;
   /** Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra. */
   salesModulePrice: number;
-  /** Total a pagar al mes en COP: plan + módulos. */
+  /** Descuento pactado al mes en COP (0 si no hay). */
+  discountAmount: number;
+  /** Total a pagar al mes en COP: plan + módulos − descuento. */
   totalMonthlyPrice: number;
   since: Date;
   nextPayment: Date;

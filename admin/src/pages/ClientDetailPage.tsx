@@ -432,12 +432,24 @@ function SubscriptionCard({
   const catalogPlans = plans.filter((plan) => !plan.isCustom);
   const currentPlan = catalogPlans.find((plan) => plan.id === subscription?.plan.id);
 
-  async function update(body: { planId?: string; courts?: number; months?: number; isActive?: boolean }) {
+  async function update(body: {
+    planId?: string;
+    courts?: number;
+    months?: number;
+    isActive?: boolean;
+    discountType?: 'PERCENT' | 'AMOUNT' | null;
+    discountValue?: number;
+    discountReason?: string | null;
+  }) {
     setBusy(true);
     try {
       await api(`/admin/clients/${client.id}/subscription`, { method: 'PATCH', body });
       notify(
-        body.months !== undefined && body.planId === undefined
+        body.discountType !== undefined
+          ? body.discountType === null
+            ? `Descuento de ${client.name} quitado`
+            : `Descuento de ${client.name} guardado`
+          : body.months !== undefined && body.planId === undefined
           ? `Plan de ${client.name} renovado por ${body.months} mes(es)`
           : body.isActive === undefined
           ? `Plan de ${client.name} actualizado`
@@ -571,10 +583,33 @@ function SubscriptionCard({
           {subscription ? (
             <>
               <span className="tabular">{formatCop(subscription.totalMonthlyPrice)}/mes</span>
-              {subscription.salesModulePrice > 0 && (
+              {(subscription.salesModulePrice > 0 || subscription.discountAmount > 0) && (
                 <span className="tabular block text-xs text-fg-3">
-                  Plan {formatCop(subscription.plan.monthlyPrice)} + Ventas {formatCop(subscription.salesModulePrice)}
+                  Plan {formatCop(subscription.plan.monthlyPrice)}
+                  {subscription.salesModulePrice > 0 && ` + Ventas ${formatCop(subscription.salesModulePrice)}`}
+                  {subscription.discountAmount > 0 && ` − Descuento ${formatCop(subscription.discountAmount)}`}
                 </span>
+              )}
+              {subscription.discountAmount > 0 && (
+                <span className="block text-xs text-fg-3">
+                  {subscription.discountType === 'PERCENT'
+                    ? `${subscription.discountValue}% de descuento`
+                    : 'Descuento fijo'}
+                  {subscription.discountReason && ` · ${subscription.discountReason}`}
+                </span>
+              )}
+              {subscription.plan.monthlyPrice > 0 && (
+                <DiscountEditor
+                  key={`${subscription.discountType}-${subscription.discountValue}-${subscription.discountReason}`}
+                  discountType={subscription.discountType}
+                  discountValue={subscription.discountValue}
+                  discountReason={subscription.discountReason}
+                  busy={busy}
+                  onSave={(discountType, discountValue, discountReason) =>
+                    update({ discountType, discountValue, discountReason })
+                  }
+                  onClear={() => update({ discountType: null })}
+                />
               )}
             </>
           ) : (
@@ -678,6 +713,91 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
     <div>
       <dt className="text-xs font-semibold uppercase tracking-wide text-fg-3">{label}</dt>
       <dd className="mt-1 text-sm text-fg">{children}</dd>
+    </div>
+  );
+}
+
+/** Ajusta el descuento sobre el total mensual: porcentaje o valor fijo, con motivo opcional. */
+function DiscountEditor({
+  discountType,
+  discountValue,
+  discountReason,
+  busy,
+  onSave,
+  onClear,
+}: {
+  discountType: 'PERCENT' | 'AMOUNT' | null;
+  discountValue: number | null;
+  discountReason: string | null;
+  busy: boolean;
+  onSave: (type: 'PERCENT' | 'AMOUNT', value: number, reason: string | null) => void;
+  onClear: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [type, setType] = useState<'PERCENT' | 'AMOUNT'>(discountType ?? 'PERCENT');
+  const [value, setValue] = useState(discountValue ? String(discountValue) : '');
+  const [reason, setReason] = useState(discountReason ?? '');
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="mt-1 block text-xs text-fg-3 underline underline-offset-2 hover:text-fg-2"
+        onClick={() => setOpen(true)}
+      >
+        {discountType ? 'Cambiar descuento' : 'Agregar descuento'}
+      </button>
+    );
+  }
+
+  const number = Number(value);
+  const valid = Number.isInteger(number) && number > 0 && (type === 'AMOUNT' || number <= 100);
+
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <div className="flex gap-2">
+        <Select
+          aria-label="Tipo de descuento"
+          className="h-8 w-24"
+          value={type}
+          disabled={busy}
+          onChange={(e) => setType(e.target.value as 'PERCENT' | 'AMOUNT')}
+        >
+          <option value="PERCENT">%</option>
+          <option value="AMOUNT">COP</option>
+        </Select>
+        <Input
+          aria-label={type === 'PERCENT' ? 'Porcentaje de descuento' : 'Descuento en pesos al mes'}
+          type="number"
+          min={1}
+          max={type === 'PERCENT' ? 100 : undefined}
+          inputMode="numeric"
+          className="h-8 w-32"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      <Input
+        aria-label="Motivo del descuento"
+        placeholder="Motivo (opcional)"
+        maxLength={120}
+        className="h-8"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <Button size="sm" disabled={busy || !valid} onClick={() => onSave(type, number, reason.trim() || null)}>
+          Guardar
+        </Button>
+        {discountType && (
+          <Button size="sm" disabled={busy} onClick={onClear}>
+            Quitar
+          </Button>
+        )}
+        <Button size="sm" disabled={busy} onClick={() => setOpen(false)}>
+          Cancelar
+        </Button>
+      </div>
     </div>
   );
 }

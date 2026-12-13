@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -262,7 +263,11 @@ export class ClientsService {
           subscriptionTerms(subscription).monthlyPrice,
           business.salesModuleEnabled,
           salesPrice,
+          subscription,
         ),
+        discountType: subscription.discountType,
+        discountValue: subscription.discountValue,
+        discountReason: subscription.discountReason,
         since: subscription.since,
         nextPayment: subscription.nextPayment,
         months: subscription.months,
@@ -399,6 +404,12 @@ export class ClientsService {
     if (!business) throw new NotFoundException('El cliente no existe');
 
     let planPeriod: { nextPayment: Date; trialEndsAt: Date | null } | undefined;
+    // Cambiar de plan borra el descuento; uno indicado en la misma petición manda.
+    const changingPlan =
+      !!dto.planId &&
+      !!business.subscription &&
+      business.subscription.planId !== dto.planId;
+    const discountData = discountDataOf(dto, changingPlan);
     let courts: number | null | undefined = dto.courts;
     if (dto.planId) {
       const plan = await this.prisma.plan.findUnique({
@@ -458,6 +469,7 @@ export class ClientsService {
           planId: dto.planId,
           courts,
           isActive: dto.isActive,
+          ...discountData,
           ...planPeriod,
         },
       });
@@ -473,6 +485,7 @@ export class ClientsService {
           planId: dto.planId,
           courts,
           isActive: dto.isActive ?? true,
+          ...discountData,
           ...(planPeriod ?? periodFor(undefined)),
         },
       });
@@ -671,6 +684,47 @@ function courtsForActive(activeCourts: number): number {
 }
 
 /**
+ * Campos de descuento a guardar según la petición: nada si no la menciona, todo
+ * en null al quitarlo (o al cambiar de plan) y tipo + valor + motivo al fijarlo.
+ */
+export function discountDataOf(
+  dto: Pick<
+    UpdateSubscriptionDto,
+    'discountType' | 'discountValue' | 'discountReason'
+  >,
+  changingPlan: boolean,
+):
+  | {
+      discountType: 'PERCENT' | 'AMOUNT' | null;
+      discountValue: number | null;
+      discountReason: string | null;
+    }
+  | undefined {
+  const cleared = {
+    discountType: null,
+    discountValue: null,
+    discountReason: null,
+  };
+  if (dto.discountType === undefined && dto.discountValue === undefined) {
+    return changingPlan ? cleared : undefined;
+  }
+  if (dto.discountType === null) return cleared;
+  if (!dto.discountType || dto.discountValue === undefined) {
+    throw new BadRequestException(
+      'Indica el tipo y el valor del descuento (o discountType null para quitarlo)',
+    );
+  }
+  if (dto.discountType === 'PERCENT' && dto.discountValue > 100) {
+    throw new BadRequestException('El porcentaje no puede pasar de 100');
+  }
+  return {
+    discountType: dto.discountType,
+    discountValue: dto.discountValue,
+    discountReason: dto.discountReason?.trim() || null,
+  };
+}
+
+/**
  * Vencimiento, fin de prueba y meses de un plan recién asignado o renovado.
  * En un plan de pago el periodo son [months] meses (1 por defecto) contados
  * desde hoy, o desde [extendFrom] si esa fecha aún no llega (renovación
@@ -739,7 +793,12 @@ function toClientDto(b: ClientRecord, salesPrice: number): ClientDto {
       phone: b.owner.phone,
     },
     plan,
-    ...monthlyBill(plan?.monthlyPrice ?? 0, b.salesModuleEnabled, salesPrice),
+    ...monthlyBill(
+      plan?.monthlyPrice ?? 0,
+      b.salesModuleEnabled,
+      salesPrice,
+      b.subscription,
+    ),
     subscriptionActive: b.subscription?.isActive ?? false,
     nextPayment: b.subscription?.nextPayment ?? null,
     ...planPeriodOf(b.subscription),

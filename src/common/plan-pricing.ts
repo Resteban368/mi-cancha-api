@@ -58,13 +58,49 @@ export async function salesModuleListPrice(
   return settings?.salesModulePrice ?? 0;
 }
 
-/** Lo que paga el negocio al mes. El módulo solo se cobra sobre un plan de pago, nunca en prueba. */
+/** Descuento pactado sobre el total mensual: porcentaje (1 a 100) o valor fijo en COP. */
+export interface SubscriptionDiscount {
+  discountType: 'PERCENT' | 'AMOUNT' | null;
+  discountValue: number | null;
+}
+
+/** Lo que se descuenta de [subtotal] en COP; nunca más que el subtotal ni menos que 0. */
+export function discountAmountOf(
+  subtotal: number,
+  discount?: Partial<SubscriptionDiscount> | null,
+): number {
+  const { discountType, discountValue } = discount ?? {};
+  if (!discountType || !discountValue || discountValue <= 0 || subtotal <= 0) {
+    return 0;
+  }
+  const amount =
+    discountType === 'PERCENT'
+      ? Math.round((subtotal * Math.min(discountValue, 100)) / 100)
+      : discountValue;
+  return Math.min(amount, subtotal);
+}
+
+/**
+ * Lo que paga el negocio al mes. El módulo solo se cobra sobre un plan de
+ * pago, nunca en prueba, y el descuento se resta del plan + módulo.
+ */
 export function monthlyBill(
   planPrice: number,
   salesModuleEnabled: boolean,
   salesModuleListPrice: number,
-): { salesModulePrice: number; totalMonthlyPrice: number } {
+  discount?: Partial<SubscriptionDiscount> | null,
+): {
+  salesModulePrice: number;
+  discountAmount: number;
+  totalMonthlyPrice: number;
+} {
   const salesModulePrice =
     salesModuleEnabled && planPrice > 0 ? salesModuleListPrice : 0;
-  return { salesModulePrice, totalMonthlyPrice: planPrice + salesModulePrice };
+  const subtotal = planPrice + salesModulePrice;
+  const discountAmount = discountAmountOf(subtotal, discount);
+  return {
+    salesModulePrice,
+    discountAmount,
+    totalMonthlyPrice: subtotal - discountAmount,
+  };
 }

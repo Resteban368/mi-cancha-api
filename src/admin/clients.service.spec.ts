@@ -14,7 +14,12 @@ import {
 import { UserRole } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FileStorage } from '../storage/file-storage.js';
-import { ClientsService, addMonths, periodFor } from './clients.service.js';
+import {
+  ClientsService,
+  addMonths,
+  discountDataOf,
+  periodFor,
+} from './clients.service.js';
 
 const dto = {
   fullName: 'Marcela Ruiz',
@@ -778,5 +783,126 @@ describe('ClientsService', () => {
     );
     prisma.business.count.mockResolvedValue(1);
     await expect(service.requireClient('biz-1')).resolves.toBeUndefined();
+  });
+
+  describe('descuento de la suscripción', () => {
+    const current = {
+      planId: 'plan-1',
+      trialEndsAt: null,
+      nextPayment: new Date('2099-01-01'),
+      plan: { id: 'plan-1', name: 'Básico', monthlyPrice: 89_000 },
+    };
+
+    it('discountDataOf: sin mención no toca el descuento', () => {
+      expect(discountDataOf({}, false)).toBeUndefined();
+    });
+
+    it('discountDataOf: al cambiar de plan lo borra', () => {
+      expect(discountDataOf({}, true)).toEqual({
+        discountType: null,
+        discountValue: null,
+        discountReason: null,
+      });
+    });
+
+    it('discountDataOf: fija tipo, valor y motivo (recortado)', () => {
+      expect(
+        discountDataOf(
+          {
+            discountType: 'PERCENT',
+            discountValue: 15,
+            discountReason: '  Cliente fundador ',
+          },
+          true,
+        ),
+      ).toEqual({
+        discountType: 'PERCENT',
+        discountValue: 15,
+        discountReason: 'Cliente fundador',
+      });
+    });
+
+    it('discountDataOf: null lo quita y valida los datos', () => {
+      expect(discountDataOf({ discountType: null }, false)).toEqual({
+        discountType: null,
+        discountValue: null,
+        discountReason: null,
+      });
+      expect(() => discountDataOf({ discountType: 'AMOUNT' }, false)).toThrow(
+        BadRequestException,
+      );
+      expect(() => discountDataOf({ discountValue: 5 }, false)).toThrow(
+        BadRequestException,
+      );
+      expect(() =>
+        discountDataOf({ discountType: 'PERCENT', discountValue: 101 }, false),
+      ).toThrow(BadRequestException);
+    });
+
+    it('guarda el descuento y el total del cliente lo refleja', async () => {
+      prisma.business.findUnique.mockResolvedValue({
+        id: 'biz-1',
+        subscription: current,
+        _count: { courts: 1 },
+      });
+      prisma.business.findUniqueOrThrow.mockResolvedValue({
+        ...storedClient,
+        subscription: {
+          ...storedClient.subscription,
+          discountType: 'PERCENT',
+          discountValue: 10,
+        },
+      });
+
+      const result = await service.updateSubscription('biz-1', {
+        discountType: 'PERCENT',
+        discountValue: 10,
+        discountReason: 'Fundador',
+      });
+
+      expect(prisma.subscription.update.mock.calls[0][0].data).toMatchObject({
+        discountType: 'PERCENT',
+        discountValue: 10,
+        discountReason: 'Fundador',
+      });
+      expect(result.discountAmount).toBe(8_900);
+      expect(result.totalMonthlyPrice).toBe(80_100);
+    });
+
+    it('cambiar de plan borra el descuento; renovar el mismo lo conserva', async () => {
+      prisma.business.findUnique.mockResolvedValue({
+        id: 'biz-1',
+        subscription: current,
+        _count: { courts: 1 },
+      });
+      prisma.plan.findUnique.mockResolvedValue({
+        id: 'plan-2',
+        name: 'Pro',
+        monthlyPrice: 120_000,
+        pricedByCourts: false,
+      });
+      prisma.business.findUniqueOrThrow.mockResolvedValue(storedClient);
+
+      await service.updateSubscription('biz-1', { planId: 'plan-2' });
+      expect(prisma.subscription.update.mock.calls[0][0].data).toMatchObject({
+        discountType: null,
+        discountValue: null,
+      });
+
+      prisma.subscription.update.mockClear();
+      prisma.plan.findUnique.mockResolvedValue({
+        id: 'plan-1',
+        name: 'Básico',
+        monthlyPrice: 89_000,
+        pricedByCourts: false,
+      });
+      await service.updateSubscription('biz-1', {
+        planId: 'plan-1',
+        months: 1,
+      });
+      expect(
+        prisma.subscription.update.mock.calls[0][0].data,
+      ).not.toHaveProperty('discountType');
+    });
   });
 });

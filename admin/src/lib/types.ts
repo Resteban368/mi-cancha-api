@@ -82,6 +82,8 @@ export interface Client {
     isCustom: boolean;
   } | null;
   salesModulePrice: number;
+  /** Descuento aplicado al mes en COP (0 si no hay). */
+  discountAmount: number;
   totalMonthlyPrice: number;
   subscriptionActive: boolean;
   nextPayment: string | null;
@@ -190,7 +192,11 @@ export interface ClientDetail {
       isCustom: boolean;
     };
     salesModulePrice: number;
+    discountAmount: number;
     totalMonthlyPrice: number;
+    discountType: 'PERCENT' | 'AMOUNT' | null;
+    discountValue: number | null;
+    discountReason: string | null;
     since: string;
     nextPayment: string;
     /** Meses de la última asignación o renovación; null en la prueba. */

@@ -25,12 +25,70 @@ describe('plan-pricing', () => {
   it('suma el módulo solo si está activo y el plan es de pago', () => {
     expect(monthlyBill(117_000, true, 50_000)).toEqual({
       salesModulePrice: 50_000,
+      discountAmount: 0,
       totalMonthlyPrice: 167_000,
     });
     expect(monthlyBill(117_000, false, 50_000).totalMonthlyPrice).toBe(117_000);
     expect(monthlyBill(0, true, 50_000)).toEqual({
       salesModulePrice: 0,
+      discountAmount: 0,
       totalMonthlyPrice: 0,
+    });
+  });
+
+  describe('descuento', () => {
+    it('un porcentaje se resta del plan + módulo', () => {
+      expect(
+        monthlyBill(89_000, true, 999, {
+          discountType: 'PERCENT',
+          discountValue: 10,
+        }),
+      ).toEqual({
+        salesModulePrice: 999,
+        discountAmount: 9_000,
+        totalMonthlyPrice: 80_999,
+      });
+    });
+
+    it('un valor fijo se resta tal cual', () => {
+      expect(
+        monthlyBill(89_000, false, 0, {
+          discountType: 'AMOUNT',
+          discountValue: 9_000,
+        }).totalMonthlyPrice,
+      ).toBe(80_000);
+    });
+
+    it('nunca deja el total por debajo de 0 ni pasa del 100 %', () => {
+      expect(
+        monthlyBill(50_000, false, 0, {
+          discountType: 'AMOUNT',
+          discountValue: 80_000,
+        }),
+      ).toMatchObject({ discountAmount: 50_000, totalMonthlyPrice: 0 });
+      expect(
+        monthlyBill(50_000, false, 0, {
+          discountType: 'PERCENT',
+          discountValue: 150,
+        }).totalMonthlyPrice,
+      ).toBe(0);
+    });
+
+    it('sin tipo o sin valor, o en la prueba, no descuenta', () => {
+      expect(
+        monthlyBill(89_000, false, 0, { discountType: null, discountValue: 5 })
+          .discountAmount,
+      ).toBe(0);
+      expect(
+        monthlyBill(89_000, false, 0, {
+          discountType: 'PERCENT',
+          discountValue: null,
+        }).discountAmount,
+      ).toBe(0);
+      expect(
+        monthlyBill(0, false, 0, { discountType: 'PERCENT', discountValue: 10 })
+          .totalMonthlyPrice,
+      ).toBe(0);
     });
   });
 

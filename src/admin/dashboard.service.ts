@@ -44,6 +44,8 @@ export class DashboardService {
         where: { isActive: true },
         select: {
           courts: true,
+          discountType: true,
+          discountValue: true,
           business: { select: { salesModuleEnabled: true } },
           plan: {
             select: {
@@ -96,6 +98,7 @@ export class DashboardService {
             subscriptionTerms(s).monthlyPrice,
             s.business.salesModuleEnabled,
             salesPrice,
+            s,
           ).totalMonthlyPrice,
         0,
       ),

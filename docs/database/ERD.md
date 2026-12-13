@@ -459,6 +459,10 @@ como sin plan activo (solo consulta) hasta que se le asigne uno."
     Int months "opcional · Meses que se contrataron en la última asignación o renovación de un plan de pago (null en la prueba).
 El plan termina en nextPayment; pasados 3 días de gracia el negocio queda en solo consulta."
     DateTime expiryNoticeAt "opcional · Cuándo se avisó que el plan está por vencer; se limpia al renovar para avisar en el siguiente periodo."
+    DiscountType discountType "opcional · Descuento sobre el total mensual (plan + módulos): porcentaje o valor fijo en COP. Se mantiene
+en las renovaciones y se borra al cambiar de plan."
+    Int discountValue "opcional"
+    String discountReason "opcional · Motivo del descuento, solo para el panel admin."
   }
   OtpCode {
     String id PK
@@ -1141,6 +1145,7 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 | `CashMovementType` | `INGRESO`, `RETIRO` |
 | `CashShiftCloseType` | `PARCIAL`, `FINAL` |
 | `StockMovementType` | `ENTRADA`, `AJUSTE`, `VENTA`, `ANULACION` |
+| `DiscountType` | `PERCENT`, `AMOUNT` |
 | `AuditCategory` | `ADMIN`, `SECURITY` |
 | `NotificationType` | `NEW_RESERVATION`, `ADMIN_BROADCAST`, `CASH_LIMIT`, `SUBSCRIPTION_EXPIRING` |
 | `CouponRewardType` | `FREE_COURT`, `PERCENT` |

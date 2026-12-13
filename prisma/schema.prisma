@@ -1013,6 +1013,20 @@ model Subscription {
   months         Int?
   /// Cuándo se avisó que el plan está por vencer; se limpia al renovar para avisar en el siguiente periodo.
   expiryNoticeAt DateTime?
+  /// Descuento sobre el total mensual (plan + módulos): porcentaje o valor fijo en COP. Se mantiene
+  /// en las renovaciones y se borra al cambiar de plan.
+  discountType   DiscountType?
+  discountValue  Int?
+  /// Motivo del descuento, solo para el panel admin.
+  discountReason String?
+}
+
+/// Cómo se interpreta Subscription.discountValue.
+enum DiscountType {
+  /// Porcentaje del total mensual (1 a 100).
+  PERCENT
+  /// Valor fijo en COP al mes.
+  AMOUNT
 }
 
 /// Códigos de un solo uso (OTP) enviados por SMS para verificar un celular. Se

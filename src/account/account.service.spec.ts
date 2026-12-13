@@ -161,4 +161,29 @@ describe('AccountService', () => {
       expect(notifications.notifySubscriptionExpiring).not.toHaveBeenCalled();
     });
   });
+
+  it('el total que ve el negocio incluye el descuento', async () => {
+    const base = await prisma.user.findUnique({ where: { id: 'u1' } });
+    prisma.user.findUnique.mockResolvedValue({
+      ...base,
+      business: {
+        ...base.business,
+        id: 'biz-1',
+        subscription: {
+          ...base.business.subscription,
+          discountType: 'PERCENT',
+          discountValue: 10,
+        },
+      },
+    });
+    prisma.plan.findFirst.mockResolvedValue(null);
+
+    const account = await service.getAccount('u1');
+
+    expect(account.subscription).toMatchObject({
+      monthlyPrice: 89_000,
+      discountAmount: 8_900,
+      totalMonthlyPrice: 80_100,
+    });
+  });
 });

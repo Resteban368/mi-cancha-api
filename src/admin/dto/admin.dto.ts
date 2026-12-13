@@ -12,6 +12,7 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -170,6 +171,29 @@ export class UpdateSubscriptionDto {
   @Max(MAX_SUBSCRIPTION_MONTHS)
   months?: number;
 
+  /**
+   * Descuento sobre el total mensual (plan + módulos). `PERCENT` (1 a 100) o
+   * `AMOUNT` (COP al mes) junto con discountValue; `null` lo quita. Cambiar de
+   * plan lo borra, salvo que se indique uno nuevo en la misma petición.
+   */
+  @ApiProperty({ enum: ['PERCENT', 'AMOUNT'], nullable: true, required: false })
+  @IsOptional()
+  @IsIn(['PERCENT', 'AMOUNT'])
+  discountType?: 'PERCENT' | 'AMOUNT' | null;
+
+  /** Porcentaje (1 a 100) o pesos al mes, según discountType. @example 10 */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100_000_000)
+  discountValue?: number;
+
+  /** Motivo del descuento, solo visible en el panel admin. @example Cliente fundador */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  discountReason?: string | null;
+
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
@@ -200,7 +224,9 @@ export class ClientDto {
   } | null;
   /** Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra. */
   salesModulePrice: number;
-  /** Total a pagar al mes en COP: plan + módulos. */
+  /** Descuento aplicado al mes en COP (0 si no hay). */
+  discountAmount: number;
+  /** Total a pagar al mes en COP: plan + módulos − descuento. */
   totalMonthlyPrice: number;
   /** false si el cliente está suspendido (aparte de si su prueba venció: ver trialExpired). */
   subscriptionActive: boolean;
@@ -311,8 +337,14 @@ export class ClientSubscriptionDto {
   };
   /** Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra. */
   salesModulePrice: number;
-  /** Total a pagar al mes en COP: plan + módulos. */
+  /** Descuento aplicado al mes en COP (0 si no hay). */
+  discountAmount: number;
+  /** Total a pagar al mes en COP: plan + módulos − descuento. */
   totalMonthlyPrice: number;
+  @ApiProperty({ enum: ['PERCENT', 'AMOUNT'], nullable: true })
+  discountType: 'PERCENT' | 'AMOUNT' | null;
+  discountValue: number | null;
+  discountReason: string | null;
   since: Date;
   nextPayment: Date;
   /** Meses de la última asignación o renovación; null en la prueba. */
