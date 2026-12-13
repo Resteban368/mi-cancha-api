@@ -50,6 +50,8 @@ const reportInclude = {
  * aprobado con lo que fue para la cancha y lo que fue para consumos, y los
  * totales por método. En PDF o Excel.
  */
+const WALK_IN_CUSTOMER = 'Venta de mostrador';
+
 @Injectable()
 export class PaymentsReportService {
   constructor(
@@ -149,7 +151,9 @@ export class PaymentsReportService {
             : 'MIXTO';
       return {
         receivedAt: p.receivedAt,
-        customer: p.customerName,
+        // «Venta de mostrador» no cabe en la columna: se abrevia.
+        customer:
+          p.customerName === WALK_IN_CUSTOMER ? 'Mostrador' : p.customerName,
         kind,
         detail: p.reservation
           ? `${p.reservation.court.name} · ${formatSlot(p.reservation.start)}`

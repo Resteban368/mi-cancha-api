@@ -234,7 +234,7 @@ describe('PaymentsReportService', () => {
         reservationId: null,
         saleId: 's1',
         concept: 'VENTA',
-        customerName: 'Laura',
+        customerName: 'Venta de mostrador',
         reference: null,
         method: { name: 'Efectivo' },
         register: null,
@@ -261,6 +261,7 @@ describe('PaymentsReportService', () => {
       to: '2026-12-13',
     });
 
+    expect(report.rows[1].customer).toBe('Mostrador');
     expect(report.rows.map((r) => [r.kind, r.registeredBy, r.detail])).toEqual([
       ['MIXTO', 'Caja 1', expect.stringContaining('Cancha 1')],
       ['CONSUMO', 'Administrador', 'Venta sin reserva'],
