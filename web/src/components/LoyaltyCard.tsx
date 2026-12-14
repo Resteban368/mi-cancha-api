@@ -135,7 +135,7 @@ function Front({ card, onFlip }: { card: PlayerCoupon; onFlip: () => void }) {
               alt=""
               loading="lazy"
               onError={() => setImageFailed(true)}
-              className="size-full object-cover"
+              className="size-full object-contain"
             />
           ) : (
             <>
