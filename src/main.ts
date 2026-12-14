@@ -22,12 +22,14 @@ async function bootstrap() {
               defaultSrc: ["'self'"],
               // El panel y la web de reservas llevan un pequeño script inline
               // para fijar el tema antes de pintar (evita el parpadeo).
-              // https://www.clarity.ms es el tag de Microsoft Clarity (mapa de
-              // calor y grabaciones de sesión) que lleva la landing.
+              // Microsoft Clarity (mapa de calor y grabaciones de sesión, en
+              // la landing): el tag carga desde www.clarity.ms pero ese a su
+              // vez pide el script real desde scripts.clarity.ms.
               scriptSrc: [
                 "'self'",
                 "'unsafe-inline'",
                 'https://www.clarity.ms',
+                'https://scripts.clarity.ms',
               ],
               styleSrc: [
                 "'self'",
