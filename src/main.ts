@@ -22,7 +22,13 @@ async function bootstrap() {
               defaultSrc: ["'self'"],
               // El panel y la web de reservas llevan un pequeño script inline
               // para fijar el tema antes de pintar (evita el parpadeo).
-              scriptSrc: ["'self'", "'unsafe-inline'"],
+              // https://www.clarity.ms es el tag de Microsoft Clarity (mapa de
+              // calor y grabaciones de sesión) que lleva la landing.
+              scriptSrc: [
+                "'self'",
+                "'unsafe-inline'",
+                'https://www.clarity.ms',
+              ],
               styleSrc: [
                 "'self'",
                 "'unsafe-inline'",
@@ -33,7 +39,13 @@ async function bootstrap() {
               // La landing (micanchaapp.com / www.micanchaapp.com) es un sitio
               // estático aparte que llama a la API en app.micanchaapp.com (otro
               // origen) para el registro: departamentos, ciudades y precios.
-              connectSrc: ["'self'", 'https://app.micanchaapp.com'],
+              // *.clarity.ms recibe los eventos del tag de Clarity.
+              connectSrc: [
+                "'self'",
+                'https://app.micanchaapp.com',
+                'https://www.clarity.ms',
+                'https://*.clarity.ms',
+              ],
               objectSrc: ["'none'"],
               baseUri: ["'self'"],
               // Bloquea clickjacking (V07): nadie puede incrustar el panel o
