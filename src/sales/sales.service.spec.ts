@@ -51,7 +51,7 @@ function storedSale(overrides: Record<string, unknown> = {}) {
     createdById: 'owner-1',
     createdAt: new Date(),
     items: [],
-    payment: null,
+    payments: [],
     reservation: null,
     ...overrides,
   };
@@ -225,6 +225,175 @@ describe('SalesService', () => {
         reference: null,
       });
       expect(prisma.reservation.update).not.toHaveBeenCalled();
+    });
+
+    describe('pago dividido', () => {
+      const transfer = {
+        id: 'm-nequi',
+        code: 'NEQUI',
+        name: 'Nequi',
+        requiresReference: true,
+      };
+
+      beforeEach(() => {
+        catalogs.resolvePaymentMethod.mockImplementation((code: string) =>
+          Promise.resolve(code === 'NEQUI' ? transfer : cash),
+        );
+      });
+
+      it('crea un pago por método que suman el total de la venta', async () => {
+        catalog([water]);
+
+        await service.createSale(
+          'owner-1',
+          {
+            items: [{ productId: water.id, quantity: 2 }],
+            payments: [
+              { method: 'EFECTIVO', amount: 3_000 },
+              { method: 'NEQUI', amount: 2_000, reference: ' N-1 ' },
+            ],
+          },
+          'owner-1',
+        );
+
+        const created = prisma.payment.create.mock.calls.map((c) => c[0].data);
+        expect(created).toEqual([
+          expect.objectContaining({
+            saleId: 'sale-1',
+            amount: 3_000,
+            concept: PaymentConcept.VENTA,
+            reference: null,
+          }),
+          expect.objectContaining({
+            saleId: 'sale-1',
+            amount: 2_000,
+            reference: 'N-1',
+          }),
+        ]);
+        expect(cashLimit.afterCollect).toHaveBeenCalledTimes(1);
+      });
+
+      it('si las partes no suman el total, no vende ni cobra', async () => {
+        catalog([water]);
+
+        await expect(
+          service.createSale(
+            'owner-1',
+            {
+              items: [{ productId: water.id, quantity: 2 }],
+              payments: [
+                { method: 'EFECTIVO', amount: 3_000 },
+                { method: 'NEQUI', amount: 1_000 },
+              ],
+            },
+            'owner-1',
+          ),
+        ).rejects.toThrow(/suman 4000 y el total es 5000/);
+        expect(prisma.sale.create).not.toHaveBeenCalled();
+        expect(prisma.payment.create).not.toHaveBeenCalled();
+      });
+
+      it('absorbe el redondeo a pesos que hace la app con cantidades decimales', async () => {
+        catalog([{ ...water, price: 3_333 }]);
+
+        await service.createSale(
+          'owner-1',
+          {
+            items: [{ productId: water.id, quantity: 0.5 }],
+            // 3.333 × 0,5 = 1.666,5 en la API; la app lo redondea a 1.667.
+            payments: [
+              { method: 'EFECTIVO', amount: 1_000 },
+              { method: 'NEQUI', amount: 667 },
+            ],
+          },
+          'owner-1',
+        );
+
+        const amounts = prisma.payment.create.mock.calls.map(
+          (c) => c[0].data.amount,
+        );
+        expect(amounts).toEqual([1_000, 666.5]);
+      });
+
+      it('no acepta el mismo método dos veces ni payment junto con payments', async () => {
+        catalog([water]);
+        const items = [{ productId: water.id, quantity: 2 }];
+
+        await expect(
+          service.createSale(
+            'owner-1',
+            {
+              items,
+              payments: [
+                { method: 'EFECTIVO', amount: 3_000 },
+                { method: 'EFECTIVO', amount: 2_000 },
+              ],
+            },
+            'owner-1',
+          ),
+        ).rejects.toThrow(/una sola vez/);
+        await expect(
+          service.createSale(
+            'owner-1',
+            {
+              items,
+              payment: { method: 'EFECTIVO' },
+              payments: [{ method: 'NEQUI', amount: 5_000 }],
+            },
+            'owner-1',
+          ),
+        ).rejects.toThrow(/no los dos/);
+      });
+
+      it('en el consumo de una reserva también se puede cobrar dividido', async () => {
+        catalog([water]);
+        prisma.reservation.findFirst.mockResolvedValue({
+          id: 'res-1',
+          status: 'CONFIRMED',
+          customerName: 'Pepe',
+        });
+
+        await service.createSale(
+          'owner-1',
+          {
+            reservationId: 'res-1',
+            items: [{ productId: water.id, quantity: 2 }],
+            payments: [
+              { method: 'EFECTIVO', amount: 1_000 },
+              { method: 'NEQUI', amount: 4_000 },
+            ],
+          },
+          'owner-1',
+        );
+
+        const created = prisma.payment.create.mock.calls.map((c) => c[0].data);
+        expect(created).toHaveLength(2);
+        expect(created[0]).toMatchObject({
+          reservationId: 'res-1',
+          customerName: 'Pepe',
+        });
+      });
+
+      it('con la caja en el tope rechaza si una parte es en efectivo', async () => {
+        catalog([water]);
+        cashLimit.assertCanCollect.mockRejectedValue(
+          new ConflictException('La caja llegó al tope'),
+        );
+        await expect(
+          service.createSale(
+            'owner-1',
+            {
+              items: [{ productId: water.id, quantity: 2 }],
+              payments: [
+                { method: 'EFECTIVO', amount: 3_000 },
+                { method: 'NEQUI', amount: 2_000 },
+              ],
+            },
+            'owner-1',
+          ),
+        ).rejects.toThrow(ConflictException);
+        expect(prisma.payment.create).not.toHaveBeenCalled();
+      });
     });
 
     it('con la caja en el tope rechaza la venta en efectivo sin tocar el stock', async () => {
@@ -575,7 +744,7 @@ describe('toSaleDto: consumo pagado con la reserva', () => {
       createdById: null,
       createdAt: new Date(),
       items: [],
-      payment,
+      payments: payment ? [payment] : [],
       reservation: {
         start: new Date(),
         court: { name: 'Cancha 2' },

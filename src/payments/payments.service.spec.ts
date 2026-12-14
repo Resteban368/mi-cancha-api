@@ -180,6 +180,111 @@ describe('PaymentsService', () => {
     });
   });
 
+  describe('createSplit', () => {
+    const lines = [
+      { method: 'EFECTIVO', amount: 30_000 },
+      { method: 'NEQUI', amount: 20_000, reference: ' M99 ' },
+    ];
+
+    beforeEach(() => {
+      catalogs.resolvePaymentMethod.mockImplementation((code: string) =>
+        Promise.resolve(code === 'NEQUI' ? nequi : cash),
+      );
+      prisma.reservation.findFirst.mockResolvedValue({ id: 'res-1' });
+      prisma.reservation.findMany.mockResolvedValue([]);
+      prisma.payment.create.mockImplementation(({ data }) =>
+        storedPayment({
+          ...data,
+          id: `pay-${data.methodId}`,
+          method: { code: data.methodId === nequi.id ? 'NEQUI' : 'EFECTIVO' },
+        }),
+      );
+    });
+
+    it('crea un pago aprobado por método, con el mismo cliente, concepto y reserva', async () => {
+      const result = await service.createSplit('owner-1', {
+        customerName: 'Camilo',
+        concept: PaymentConcept.SALDO,
+        reservationId: 'res-1',
+        lines,
+      });
+
+      expect(result.map((p) => [p.method, p.amount])).toEqual([
+        ['EFECTIVO', 30_000],
+        ['NEQUI', 20_000],
+      ]);
+      const created = prisma.payment.create.mock.calls.map((c) => c[0].data);
+      expect(created).toEqual([
+        expect.objectContaining({
+          reservationId: 'res-1',
+          customerName: 'Camilo',
+          concept: PaymentConcept.SALDO,
+          amount: 30_000,
+          status: PaymentStatus.APPROVED,
+          registeredByBusiness: true,
+          reference: null,
+        }),
+        expect.objectContaining({ amount: 20_000, reference: 'M99' }),
+      ]);
+    });
+
+    it('con la caja en el tope no registra ninguna parte', async () => {
+      cashLimit.assertCanCollect.mockRejectedValue(
+        new ConflictException('La caja llegó al tope'),
+      );
+      await expect(
+        service.createSplit('owner-1', {
+          customerName: 'Camilo',
+          concept: PaymentConcept.TOTAL,
+          lines,
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('avisa una sola vez si la caja subió de nivel', async () => {
+      cashRegisters.resolveActiveRegisterId.mockResolvedValue('reg-1');
+      cashLimit.assertCanCollect.mockResolvedValue('OK');
+      await service.createSplit('owner-1', {
+        customerName: 'Camilo',
+        concept: PaymentConcept.TOTAL,
+        lines,
+      });
+      expect(cashLimit.afterCollect).toHaveBeenCalledTimes(1);
+      expect(cashLimit.afterCollect).toHaveBeenCalledWith(
+        'biz-1',
+        'reg-1',
+        'OK',
+      );
+    });
+
+    it('rechaza repetir un método', async () => {
+      await expect(
+        service.createSplit('owner-1', {
+          customerName: 'Camilo',
+          concept: PaymentConcept.TOTAL,
+          lines: [
+            { method: 'EFECTIVO', amount: 10_000 },
+            { method: 'efectivo', amount: 5_000 },
+          ],
+        }),
+      ).rejects.toThrow(/una sola vez/);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('una reserva que no es del negocio da 404', async () => {
+      prisma.reservation.findFirst.mockResolvedValue(null);
+      await expect(
+        service.createSplit('owner-1', {
+          customerName: 'Camilo',
+          concept: PaymentConcept.TOTAL,
+          reservationId: 'otra',
+          lines,
+        }),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('approve / reject', () => {
     it('aprueba solo pagos pendientes del negocio', async () => {
       prisma.payment.updateMany.mockResolvedValue({ count: 1 });

@@ -520,8 +520,8 @@ model Payment {
   note                 String?
   rejectionReason      String?
   registeredByBusiness Boolean        @default(false)
-  /// Venta suelta que se pagó con este pago (concepto VENTA).
-  saleId               String?        @unique
+  /// Venta que se pagó con este pago (concepto VENTA). Una venta puede pagarse con varios métodos: un pago por método.
+  saleId               String?
   sale                 Sale?          @relation(fields: [saleId], references: [id], onDelete: SetNull)
   /// En negocios con varias cajas: cuál la cobró (para el cierre de ese cajero).
   /// Null en pagos en línea del jugador o si el negocio usa la caja clásica.
@@ -534,6 +534,7 @@ model Payment {
 
   @@index([businessId, status, receivedAt])
   @@index([methodId])
+  @@index([saleId])
 }
 
 /// Producto que vende el negocio por unidad (agua, bebida hidratante, alquiler de petos…).
@@ -592,8 +593,8 @@ model Sale {
   createdById   String?
   createdAt     DateTime     @default(now())
 
-  items   SaleItem[]
-  payment Payment?
+  items    SaleItem[]
+  payments Payment[]
 
   @@index([businessId, createdAt])
   @@index([reservationId])

@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { BusinessesService } from '../businesses/businesses.service.js';
 import { CashLimitService } from '../cash-limit/cash-limit.service.js';
+import type { CashLimitLevel } from '../cash-limit/dto/cash-limit.dto.js';
 import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import { dayRange } from '../common/utils/day-range.js';
@@ -21,6 +22,7 @@ import {
 } from '../generated/prisma/enums.js';
 import { restoreStockForSales, takeStockForSale } from '../inventory/stock.js';
 import { syncCouponStamps } from '../coupons/coupon-stamps.js';
+import { absorbRounding, assertValidLines } from '../payments/payment-lines.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   CreateProductDto,
@@ -54,7 +56,7 @@ const OPEN_STATUSES: ReservationStatus[] = [
 const balanceSelect = {
   totalPrice: true,
   sales: {
-    where: { status: SaleStatus.ACTIVE, payment: { is: null } },
+    where: { status: SaleStatus.ACTIVE, payments: { none: {} } },
     select: { id: true, total: true, createdAt: true },
   },
   payments: {
@@ -65,7 +67,10 @@ const balanceSelect = {
 
 export const saleInclude = {
   items: { orderBy: { productName: 'asc' } },
-  payment: { select: { method: { select: { code: true } } } },
+  payments: {
+    orderBy: { receivedAt: 'asc' },
+    select: { method: { select: { code: true } } },
+  },
   reservation: {
     select: {
       start: true,
@@ -302,7 +307,12 @@ export class SalesService {
           'La caja está cerrada. Ábrela con la base de efectivo para registrar ventas.',
       });
     }
-    if (!dto.reservationId && !dto.payment) {
+    if (dto.payment && dto.payments) {
+      throw new BadRequestException(
+        'Envía el pago en payment o dividido en payments, no los dos',
+      );
+    }
+    if (!dto.reservationId && !dto.payment && !dto.payments) {
       throw new BadRequestException(
         'Una venta suelta necesita el método de pago',
       );
@@ -343,24 +353,34 @@ export class SalesService {
     });
     const total = round2(items.reduce((sum, i) => sum + i.subtotal, 0));
 
-    const method = dto.payment
-      ? await this.catalogs.resolvePaymentMethod(dto.payment.method)
-      : null;
-    const registerId = dto.payment
+    // Un solo pago equivale a una parte con el total; uno dividido trae sus partes.
+    const lines = dto.payments
+      ? absorbRounding(dto.payments, total, items.length * 0.5)
+      : dto.payment
+        ? [{ ...dto.payment, amount: total }]
+        : [];
+    if (dto.payments) assertValidLines(lines, total);
+    const methods = await Promise.all(
+      lines.map((l) => this.catalogs.resolvePaymentMethod(l.method)),
+    );
+    const registerId = lines.length
       ? await this.cashRegisters.resolveActiveRegisterId(
           businessId,
-          dto.payment.registerId,
+          lines.find((l) => l.registerId)?.registerId,
         )
       : null;
     // Con la caja en el tope no se aceptan más cobros en efectivo.
-    const limitBefore =
-      method && total > 0
-        ? await this.cashLimit.assertCanCollect(
+    let limitBefore: CashLimitLevel | null = null;
+    if (total > 0) {
+      for (const method of methods) {
+        limitBefore =
+          (await this.cashLimit.assertCanCollect(
             businessId,
             registerId,
             method.code,
-          )
-        : null;
+          )) ?? limitBefore;
+      }
+    }
     const actor = await this.prisma.user.findUnique({
       where: { id: actorId },
       select: { displayName: true },
@@ -407,23 +427,26 @@ export class SalesService {
         actor: { id: actorId, name: actor?.displayName ?? null },
       });
 
-      if (method && total > 0) {
-        const reference = dto.payment?.reference?.trim() || null;
-        await tx.payment.create({
-          data: {
-            businessId,
-            saleId: created.id,
-            reservationId: dto.reservationId,
-            customerName: customerName ?? WALK_IN_CUSTOMER,
-            amount: total,
-            methodId: method.id,
-            concept: PaymentConcept.VENTA,
-            reference: method.requiresReference ? reference : null,
-            status: PaymentStatus.APPROVED,
-            registeredByBusiness: true,
-            registerId,
-          },
-        });
+      if (total > 0) {
+        for (const [i, line] of lines.entries()) {
+          const method = methods[i];
+          const reference = line.reference?.trim() || null;
+          await tx.payment.create({
+            data: {
+              businessId,
+              saleId: created.id,
+              reservationId: dto.reservationId,
+              customerName: customerName ?? WALK_IN_CUSTOMER,
+              amount: line.amount,
+              methodId: method.id,
+              concept: PaymentConcept.VENTA,
+              reference: method.requiresReference ? reference : null,
+              status: PaymentStatus.APPROVED,
+              registeredByBusiness: true,
+              registerId,
+            },
+          });
+        }
       }
 
       if (dto.reservationId) {
@@ -564,7 +587,8 @@ export function toSaleDto(s: SaleWithItems): SaleDto {
       quantity: toQty(i.quantity),
       subtotal: Number(i.subtotal),
     })),
-    paymentMethod: s.payment?.method.code ?? null,
+    paymentMethod: s.payments[0]?.method.code ?? null,
+    paymentMethods: s.payments.map((p) => p.method.code),
     courtName: s.reservation?.court.name ?? null,
     reservationStart: s.reservation?.start ?? null,
     ...reservationCharge(s),
@@ -593,7 +617,7 @@ function reservationCharge(s: SaleWithItems): {
   const total = Number(s.total);
   const reservation = s.reservation;
   // Venta suelta o consumo cobrado en el momento: no depende de la reserva.
-  if (!reservation || s.payment) {
+  if (!reservation || s.payments.length > 0) {
     return { reservationPending: 0, reservationPaid: false };
   }
   const members = reservation.group?.reservations ?? [reservation];

@@ -207,7 +207,7 @@ llegaron por la web y aún no la registran (el negocio siempre la pide)."
     String note "opcional"
     String rejectionReason "opcional"
     Boolean registeredByBusiness
-    String saleId FK, UK "opcional · Venta suelta que se pagó con este pago (concepto VENTA)."
+    String saleId FK "opcional · Venta que se pagó con este pago (concepto VENTA). Una venta puede pagarse con varios métodos: un pago por método."
     String registerId FK "opcional · En negocios con varias cajas: cuál la cobró (para el cierre de ese cajero).
 Null en pagos en línea del jugador o si el negocio usa la caja clásica."
     DateTime receivedAt
@@ -660,7 +660,7 @@ Los pagos anteriores al desglose quedan en 0 y sin canchas."
   Business ||--o{ Payment : "payments"
   Reservation |o--o{ Payment : "payments"
   PaymentMethod ||--o{ Payment : "payments"
-  Sale |o--o| Payment : "payment"
+  Sale |o--o{ Payment : "payments"
   CashRegister |o--o{ Payment : "payments"
   Business ||--o{ Product : "products"
   PresentationUnit ||--o{ Product : "products"
@@ -881,7 +881,7 @@ quedan pendientes hasta que el negocio los aprueba o rechaza.
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios Payment. Si se borra el Business, se borran también sus Payment.
 - **Reservation**: Puede pertenecer a un Reservation mediante reservationId; un Reservation puede tener varios Payment. Si se borra el Reservation, el Payment se conserva sin Reservation.
 - **PaymentMethod**: Pertenece siempre a un PaymentMethod mediante methodId; un PaymentMethod puede tener varios Payment. No se puede borrar un PaymentMethod mientras tenga Payment.
-- **Sale**: Puede pertenecer a un Sale mediante saleId; un Sale tiene como máximo un Payment. Si se borra el Sale, el Payment se conserva sin Sale.
+- **Sale**: Puede pertenecer a un Sale mediante saleId; un Sale puede tener varios Payment. Si se borra el Sale, el Payment se conserva sin Sale.
 - **CashRegister**: Puede pertenecer a un CashRegister mediante registerId; un CashRegister puede tener varios Payment. Si se borra el CashRegister, el Payment se conserva sin CashRegister.
 - **Refund**: Puede tener un Refund (campo refund); la llave foránea está en Refund.
 
@@ -903,7 +903,7 @@ suelta (sin reserva, se paga en el momento con su propio pago).
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios Sale. Si se borra el Business, se borran también sus Sale.
 - **Reservation**: Puede pertenecer a un Reservation mediante reservationId; un Reservation puede tener varios Sale. Si se borra el Reservation, el Sale se conserva sin Reservation.
 - **SaleItem**: Tiene cero o muchos SaleItem (campo items). Cada SaleItem apunta a este Sale.
-- **Payment**: Puede tener un Payment (campo payment); la llave foránea está en Payment.
+- **Payment**: Tiene cero o muchos Payment (campo payments). Cada Payment apunta a este Sale.
 
 ### SaleItem
 

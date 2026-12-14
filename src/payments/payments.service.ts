@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { BusinessesService } from '../businesses/businesses.service.js';
 import { CashLimitService } from '../cash-limit/cash-limit.service.js';
+import type { CashLimitLevel } from '../cash-limit/dto/cash-limit.dto.js';
 import { CashRegistersService } from '../cash-registers/cash-registers.service.js';
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -13,9 +14,11 @@ import { syncCouponStamps } from '../coupons/coupon-stamps.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   CreatePaymentDto,
+  CreateSplitPaymentDto,
   PaymentDto,
   RejectPaymentDto,
 } from './dto/payment.dto.js';
+import { assertValidLines } from './payment-lines.js';
 import { PaymentSplit, splitPayments } from './payment-split.js';
 
 const paymentInclude = {
@@ -84,7 +87,7 @@ export class PaymentsService {
             groupId: true,
             totalPrice: true,
             sales: {
-              where: { status: SaleStatus.ACTIVE, payment: { is: null } },
+              where: { status: SaleStatus.ACTIVE, payments: { none: {} } },
               select: { total: true },
             },
             payments: {
@@ -184,6 +187,76 @@ export class PaymentsService {
     });
     await this.cashLimit.afterCollect(businessId, registerId, limitBefore);
     return this.toDto(businessId, payment);
+  }
+
+  /**
+   * Pago dividido entre varios métodos (por ejemplo, efectivo y transferencia):
+   * crea un pago aprobado por cada parte, todo o nada.
+   */
+  async createSplit(
+    ownerId: string,
+    dto: CreateSplitPaymentDto,
+  ): Promise<PaymentDto[]> {
+    assertValidLines(dto.lines);
+    const businessId = await this.businesses.requireBusinessId(ownerId);
+    if (dto.reservationId) {
+      const reservation = await this.prisma.reservation.findFirst({
+        where: { id: dto.reservationId, businessId },
+        select: { id: true },
+      });
+      if (!reservation) throw new NotFoundException('La reserva no existe');
+    }
+
+    const methods = await Promise.all(
+      dto.lines.map((l) => this.catalogs.resolvePaymentMethod(l.method)),
+    );
+    const registerId = await this.cashRegisters.resolveActiveRegisterId(
+      businessId,
+      dto.registerId,
+    );
+    // Con la caja en el tope no se aceptan más cobros en efectivo.
+    let limitBefore: CashLimitLevel | null = null;
+    for (const method of methods) {
+      limitBefore =
+        (await this.cashLimit.assertCanCollect(
+          businessId,
+          registerId,
+          method.code,
+        )) ?? limitBefore;
+    }
+
+    const payments = await this.prisma.$transaction(async (tx) => {
+      const created: PaymentWithReservation[] = [];
+      for (const [i, line] of dto.lines.entries()) {
+        const method = methods[i];
+        const reference = line.reference?.trim() || null;
+        created.push(
+          await tx.payment.create({
+            data: {
+              businessId,
+              reservationId: dto.reservationId,
+              customerName: dto.customerName,
+              amount: line.amount,
+              methodId: method.id,
+              concept: dto.concept,
+              reference: method.requiresReference ? reference : null,
+              note: dto.note,
+              status: PaymentStatus.APPROVED,
+              registeredByBusiness: true,
+              registerId,
+            },
+            include: paymentInclude,
+          }),
+        );
+      }
+      if (dto.reservationId) {
+        await syncCouponStamps(tx, businessId, dto.reservationId);
+      }
+      return created;
+    });
+    await this.cashLimit.afterCollect(businessId, registerId, limitBefore);
+    const splits = await this.splits(businessId, payments);
+    return payments.map((p) => toPaymentDto(p, splits.get(p.id)));
   }
 
   approve(ownerId: string, paymentId: string): Promise<PaymentDto> {

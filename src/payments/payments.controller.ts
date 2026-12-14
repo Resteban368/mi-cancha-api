@@ -21,6 +21,7 @@ import { Roles } from '../common/auth/roles.decorator.js';
 import { UserRole } from '../generated/prisma/enums.js';
 import {
   CreatePaymentDto,
+  CreateSplitPaymentDto,
   PaymentDto,
   PaymentsQueryDto,
   PaymentsReportQueryDto,
@@ -83,6 +84,18 @@ export class PaymentsController {
     @Body() dto: CreatePaymentDto,
   ): Promise<PaymentDto> {
     return this.paymentsService.create(user.sub, dto);
+  }
+
+  @Post('split')
+  @ApiOperation({
+    summary:
+      'Registrar un pago repartido entre varios métodos (un pago por método)',
+  })
+  createSplit(
+    @CurrentUser() user: AuthPayload,
+    @Body() dto: CreateSplitPaymentDto,
+  ): Promise<PaymentDto[]> {
+    return this.paymentsService.createSplit(user.sub, dto);
   }
 
   @Patch(':id/approve')

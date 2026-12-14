@@ -19,6 +19,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { CATALOG_CODE_PATTERN } from '../../catalogs/dto/catalog.dto.js';
+import { MAX_PAYMENT_LINES } from '../../payments/payment-lines.js';
 import { ProductCategory, SaleStatus } from '../../generated/prisma/enums.js';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -202,6 +203,15 @@ export class SalePaymentInputDto {
   registerId?: string;
 }
 
+/** Una parte de un pago dividido: cuánto se paga con cada método. */
+export class SalePaymentLineDto extends SalePaymentInputDto {
+  /** Lo que se paga con este método, en COP. Las partes deben sumar el total de la venta. */
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(1_000_000_000)
+  amount: number;
+}
+
 export class CreateSaleDto {
   /** Reserva a la que se carga el consumo; sin ella es una venta suelta y lleva payment. */
   @IsOptional()
@@ -220,6 +230,18 @@ export class CreateSaleDto {
   @ValidateNested()
   @Type(() => SalePaymentInputDto)
   payment?: SalePaymentInputDto;
+
+  /**
+   * Pago dividido entre varios métodos (efectivo y transferencia, por ejemplo):
+   * una parte por método, sin repetir, que suman el total de la venta. Sirve
+   * en lugar de `payment`; no se envían los dos.
+   */
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => SalePaymentLineDto)
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_PAYMENT_LINES)
+  payments?: SalePaymentLineDto[];
 
   /** A quién se le vendió (venta suelta). @example Mostrador */
   @IsOptional()
@@ -278,8 +300,10 @@ export class SaleDto {
   createdAt: Date;
   @ApiProperty({ type: [SaleItemDto] })
   items: SaleItemDto[];
-  /** Código del método con que se pagó (venta suelta o consumo cobrado ya). */
+  /** Código del método con que se pagó (venta suelta o consumo cobrado ya); el primero si se pagó con varios. */
   paymentMethod: string | null;
+  /** Métodos con que se pagó, uno por cada parte (más de uno = pago dividido). */
+  paymentMethods: string[];
   /** Cancha e inicio de la reserva de un consumo. */
   courtName: string | null;
   reservationStart: Date | null;
