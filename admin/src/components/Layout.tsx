@@ -3,7 +3,9 @@ import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '../lib/auth-context';
 import {
   BrandMark,
+  ChartIcon,
   DashboardIcon,
+  ExternalLinkIcon,
   ListIcon,
   LockIcon,
   LogoutIcon,
@@ -25,6 +27,11 @@ const NAV = [
   { to: '/auditoria', label: 'Auditoría', icon: ShieldIcon },
   { to: '/seguridad', label: 'Seguridad', icon: LockIcon },
 ];
+
+// Dashboard de Microsoft Clarity (tráfico, mapa de calor y grabaciones de
+// micanchaapp.com): es un sitio aparte, así que abre en pestaña nueva en vez
+// de ser una ruta interna.
+const CLARITY_URL = 'https://clarity.microsoft.com/projects/view/zszxiabc04/dashboard';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   [
@@ -69,6 +76,23 @@ export function Layout() {
               {label}
             </NavLink>
           ))}
+          <a
+            href={CLARITY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={[
+              'flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition',
+              'text-fg-2 hover:bg-surface-2 hover:text-fg',
+            ].join(' ')}
+          >
+            <ChartIcon />
+            Analítica
+            <ExternalLinkIcon
+              width="14"
+              height="14"
+              className="ml-auto shrink-0 opacity-60"
+            />
+          </a>
         </nav>
         <div className="hidden border-t border-border p-4 lg:block">
           <p className="truncate text-sm font-medium text-fg">
