@@ -561,6 +561,11 @@ function SubscriptionCard({
               <button
                 type="button"
                 className="mt-1 text-xs text-fg-3 underline underline-offset-2 hover:text-fg-2"
+              {subscription?.trialEndsAt && (
+                <p className="mt-1 text-sm text-fg-2">
+                  Prueba gratuita de 15 días. Los meses de abajo solo aplican si le asignas un plan de pago.
+                </p>
+              )}
                 onClick={() => setMode('custom')}
               >
                 Plan personalizado
