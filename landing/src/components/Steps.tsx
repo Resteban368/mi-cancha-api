@@ -25,9 +25,32 @@ export function Steps() {
   return (
     <section id="como" className="border-y border-border bg-surface-2/40 px-4 py-20 sm:px-6">
       <div className="mx-auto max-w-6xl">
-        <SectionTitle eyebrow="Cómo funciona" title="Tres pasos y tu cancha ya recibe reservas." />
+        <SectionTitle
+          eyebrow="Cómo funciona"
+          title="Así funciona Mi Cancha, en menos de un minuto."
+          lead="Reservas en línea, cobros registrados y un inventario con informes de saldo y valoración: un vistazo rápido al panel, pensado para verlo desde el celular."
+        />
 
-        <ol className="mt-14 grid gap-5 md:grid-cols-3">
+        <Reveal className="mx-auto mt-10 w-full max-w-[300px]">
+          <div className="overflow-hidden rounded-[2rem] border border-border bg-surface shadow-2xl shadow-black/40">
+            <video
+              className="block h-auto w-full"
+              controls
+              playsInline
+              preload="none"
+              poster="/video/como-funciona-poster.jpg"
+              aria-label="Video: cómo funciona Mi Cancha, con reservas, cobros e inventario"
+            >
+              <source src="/video/como-funciona.mp4" type="video/mp4" />
+            </video>
+          </div>
+          <p className="mt-4 text-center text-sm text-fg-3">
+            Incluye el módulo de ventas e inventario, con informes de saldo y valoración descargables en PDF o Excel.
+          </p>
+        </Reveal>
+
+        <h3 className="mt-16 text-center text-xs font-bold tracking-[0.18em] text-fg-3 uppercase">En 3 pasos</h3>
+        <ol className="mt-6 grid gap-5 md:grid-cols-3">
           {PASOS.map((paso, i) => (
             <Reveal key={paso.titulo} delay={i * 120}>
               <li className="h-full list-none rounded-3xl border border-border bg-surface p-7">
