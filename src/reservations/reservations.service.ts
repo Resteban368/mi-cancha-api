@@ -220,7 +220,7 @@ export class ReservationsService {
           : { id: reservation.id },
         data: { status: dto.status },
       });
-      await syncCouponStamps(tx, businessId, reservation.id);
+      await syncCouponStamps(tx, businessId, reservation.id, this.utcOffset);
     });
     return toReservationDto(await this.findOwned(businessId, reservation.id));
   }

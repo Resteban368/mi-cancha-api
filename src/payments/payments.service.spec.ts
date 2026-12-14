@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import {
   createPrismaMock,
@@ -74,6 +75,10 @@ describe('PaymentsService', () => {
         { provide: CatalogsService, useValue: catalogs },
         { provide: CashRegistersService, useValue: cashRegisters },
         { provide: CashLimitService, useValue: cashLimit },
+        {
+          provide: ConfigService,
+          useValue: { getOrThrow: () => '-05:00' },
+        },
       ],
     }).compile();
     service = moduleRef.get(PaymentsService);

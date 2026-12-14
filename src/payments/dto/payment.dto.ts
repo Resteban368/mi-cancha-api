@@ -197,4 +197,9 @@ export class PaymentDto {
    */
   courtAmount: number;
   productsAmount: number;
+  /**
+   * Nombre del cupón de fidelización al que este pago le sumó un sello (por
+   * dejar la reserva pagada por completo); null si no sumó ninguno.
+   */
+  loyaltyStampCoupon: string | null;
 }

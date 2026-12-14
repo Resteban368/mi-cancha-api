@@ -450,7 +450,7 @@ export class SalesService {
       }
 
       if (dto.reservationId) {
-        await syncCouponStamps(tx, businessId, dto.reservationId);
+        await syncCouponStamps(tx, businessId, dto.reservationId, this.utcOffset);
       }
 
       return tx.sale.findUniqueOrThrow({
@@ -506,7 +506,7 @@ export class SalesService {
         actor: { id: ownerId, name: null },
       });
       if (current.reservationId) {
-        await syncCouponStamps(tx, businessId, current.reservationId);
+        await syncCouponStamps(tx, businessId, current.reservationId, this.utcOffset);
       }
       return current;
     });

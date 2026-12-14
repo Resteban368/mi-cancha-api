@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BusinessesService } from '../businesses/businesses.service.js';
 import { CashLimitService } from '../cash-limit/cash-limit.service.js';
 import type { CashLimitLevel } from '../cash-limit/dto/cash-limit.dto.js';
@@ -10,7 +11,7 @@ import { CashRegistersService } from '../cash-registers/cash-registers.service.j
 import { CatalogsService } from '../catalogs/catalogs.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PaymentStatus, SaleStatus } from '../generated/prisma/enums.js';
-import { syncCouponStamps } from '../coupons/coupon-stamps.js';
+import { StampedCoupon, syncCouponStamps } from '../coupons/coupon-stamps.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   CreatePaymentDto,
@@ -34,13 +35,18 @@ type PaymentWithReservation = Prisma.PaymentGetPayload<{
 
 @Injectable()
 export class PaymentsService {
+  private readonly utcOffset: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly businesses: BusinessesService,
     private readonly catalogs: CatalogsService,
     private readonly cashRegisters: CashRegistersService,
     private readonly cashLimit: CashLimitService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.utcOffset = config.getOrThrow<string>('APP_UTC_OFFSET');
+  }
 
   async findAll(
     ownerId: string,
@@ -133,9 +139,10 @@ export class PaymentsService {
   private async toDto(
     businessId: string,
     payment: PaymentWithReservation,
+    stamp: StampedCoupon | null = null,
   ): Promise<PaymentDto> {
     const splits = await this.splits(businessId, [payment]);
-    return toPaymentDto(payment, splits.get(payment.id));
+    return toPaymentDto(payment, splits.get(payment.id), stamp);
   }
 
   /** Pago registrado por el propio negocio: queda aprobado de inmediato. */
@@ -163,6 +170,7 @@ export class PaymentsService {
       method.code,
     );
 
+    let stamp: StampedCoupon | null = null;
     const payment = await this.prisma.$transaction(async (tx) => {
       const created = await tx.payment.create({
         data: {
@@ -181,12 +189,17 @@ export class PaymentsService {
         include: paymentInclude,
       });
       if (dto.reservationId) {
-        await syncCouponStamps(tx, businessId, dto.reservationId);
+        stamp = await syncCouponStamps(
+          tx,
+          businessId,
+          dto.reservationId,
+          this.utcOffset,
+        );
       }
       return created;
     });
     await this.cashLimit.afterCollect(businessId, registerId, limitBefore);
-    return this.toDto(businessId, payment);
+    return this.toDto(businessId, payment, stamp);
   }
 
   /**
@@ -225,6 +238,7 @@ export class PaymentsService {
         )) ?? limitBefore;
     }
 
+    let stamp: StampedCoupon | null = null;
     const payments = await this.prisma.$transaction(async (tx) => {
       const created: PaymentWithReservation[] = [];
       for (const [i, line] of dto.lines.entries()) {
@@ -250,13 +264,25 @@ export class PaymentsService {
         );
       }
       if (dto.reservationId) {
-        await syncCouponStamps(tx, businessId, dto.reservationId);
+        stamp = await syncCouponStamps(
+          tx,
+          businessId,
+          dto.reservationId,
+          this.utcOffset,
+        );
       }
       return created;
     });
     await this.cashLimit.afterCollect(businessId, registerId, limitBefore);
     const splits = await this.splits(businessId, payments);
-    return payments.map((p) => toPaymentDto(p, splits.get(p.id)));
+    // El sello es uno por la reserva: se adjunta solo a la última línea.
+    return payments.map((p, i) =>
+      toPaymentDto(
+        p,
+        splits.get(p.id),
+        i === payments.length - 1 ? stamp : null,
+      ),
+    );
   }
 
   approve(ownerId: string, paymentId: string): Promise<PaymentDto> {
@@ -295,19 +321,21 @@ export class PaymentsService {
     if (count === 0) {
       throw new ConflictException('El pago ya fue validado');
     }
+    let stamp: StampedCoupon | null = null;
     if (payment.status === PaymentStatus.APPROVED && payment.reservationId) {
       const { reservationId } = payment;
-      await this.prisma.$transaction((tx) =>
-        syncCouponStamps(tx, businessId, reservationId),
+      stamp = await this.prisma.$transaction((tx) =>
+        syncCouponStamps(tx, businessId, reservationId, this.utcOffset),
       );
     }
-    return this.toDto(businessId, payment);
+    return this.toDto(businessId, payment, stamp);
   }
 }
 
 function toPaymentDto(
   p: PaymentWithReservation,
   split: PaymentSplit = { court: Number(p.amount), products: 0 },
+  stamp: StampedCoupon | null = null,
 ): PaymentDto {
   return {
     id: p.id,
@@ -326,5 +354,6 @@ function toPaymentDto(
     registeredByBusiness: p.registeredByBusiness,
     courtAmount: split.court,
     productsAmount: split.products,
+    loyaltyStampCoupon: stamp?.couponName ?? null,
   };
 }

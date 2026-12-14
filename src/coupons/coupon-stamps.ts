@@ -4,6 +4,8 @@ import {
   PaymentStatus,
   ReservationStatus,
 } from '../generated/prisma/enums.js';
+import { dayRange } from '../common/utils/day-range.js';
+import { localDate } from '../courts/court-time.js';
 
 const memberSelect = {
   id: true,
@@ -81,108 +83,130 @@ export async function loadReservationMembers(
   };
 }
 
+/** Cupón/tarjeta a la que se le acaba de sumar un sello, para avisar en Pagos. */
+export type StampedCoupon = { couponName: string; customerName: string };
+
 /**
- * Pone la tarjeta del cliente al día con la reserva: suma cuando está jugada y
- * sin saldo, y quita la marca si deja de estar jugada. Se llama cada vez que
- * cambia su estado o su saldo; marcar dos veces no suma dos.
+ * Pone la tarjeta del cliente al día con la reserva: en cuanto queda pagada
+ * por completo (sin importar si ya se jugó) se valida contra los cupones
+ * activos y, si alguno le cabe, le suma un sello. Si deja de estar pagada
+ * (se anuló un pago, por ejemplo) se quita la marca. Se llama cada vez que
+ * cambia el saldo o el estado de la reserva; marcar dos veces no suma dos.
  */
 export async function syncCouponStamps(
   tx: Prisma.TransactionClient,
   businessId: string,
   reservationId: string,
+  utcOffset: string,
   now = new Date(),
-): Promise<void> {
+): Promise<StampedCoupon | null> {
   const loaded = await loadReservationMembers(tx, businessId, reservationId);
-  if (!loaded?.customerId) return;
+  if (!loaded?.customerId) return null;
   const { key, customerId, members } = loaded;
 
-  const completed =
-    members.length > 0 &&
-    members.every((m) => m.status === ReservationStatus.COMPLETED);
-  if (!completed) {
+  if (members.length === 0 || memberBalance(members) > 0) {
     await removeStamps(tx, key);
-    return;
+    return null;
   }
-  if (memberBalance(members) > 0) return;
+
+  // Esta reserva ya se evaluó (quedó marcada en algún cupón o se descartó).
+  const already = await tx.couponStamp.findFirst({
+    where: { reservationKey: key },
+    select: { id: true },
+  });
+  if (already) return null;
 
   // La reserva en la que se usó un bono no cuenta para el siguiente.
   const redeemed = await tx.couponCard.findUnique({
     where: { redemptionKey: key },
     select: { id: true },
   });
-  if (redeemed) return;
+  if (redeemed) return null;
 
   const playedAt = members
     .map((m) => m.start)
     .reduce((first, start) => (start < first ? start : first));
+  const amount = members.reduce((sum, m) => sum + Number(m.totalPrice), 0);
+
   // Solo cuenta lo jugado desde que existe el cupón, si sigue abierto.
   const coupons = await tx.coupon.findMany({
     where: { businessId, isActive: true, createdAt: { lte: playedAt } },
+    orderBy: { createdAt: 'asc' },
   });
+
+  const candidates: {
+    coupon: (typeof coupons)[number];
+    card: { id: string; cycle: number } | null;
+    stamps: number;
+  }[] = [];
+  const today = dayRange(localDate(now, utcOffset), utcOffset);
   for (const coupon of coupons) {
     if (isCouponExpired(coupon, now) || isCouponExhausted(coupon)) continue;
-    await stampCoupon(tx, coupon, customerId, key, members, playedAt, now);
+    if (coupon.minAmount != null && amount < Number(coupon.minAmount)) {
+      continue;
+    }
+    const latest = await tx.couponCard.findFirst({
+      where: { couponId: coupon.id, customerId },
+      orderBy: { cycle: 'desc' },
+    });
+    // No acumulativo: con un bono sin usar, esta tarjeta no suma.
+    if (latest?.status === CouponCardStatus.EARNED) continue;
+    const card =
+      latest?.status === CouponCardStatus.IN_PROGRESS ? latest : null;
+    if (card) {
+      // Una tarjeta solo suma un sello por día.
+      const stampedToday = await tx.couponStamp.findFirst({
+        where: {
+          cardId: card.id,
+          createdAt: { gte: today.from, lt: today.to },
+        },
+        select: { id: true },
+      });
+      if (stampedToday) continue;
+    }
+    const stamps = card
+      ? await tx.couponStamp.count({ where: { cardId: card.id } })
+      : 0;
+    candidates.push({ coupon, card, stamps });
   }
-}
+  if (candidates.length === 0) return null;
 
-async function stampCoupon(
-  tx: Prisma.TransactionClient,
-  coupon: {
-    id: string;
-    requiredReservations: number;
-  },
-  customerId: string,
-  key: string,
-  members: Member[],
-  playedAt: Date,
-  now: Date,
-): Promise<void> {
-  const existing = await tx.couponStamp.findUnique({
-    where: {
-      couponId_reservationKey: { couponId: coupon.id, reservationKey: key },
-    },
-    select: { id: true },
-  });
-  if (existing) return;
-
-  const latest = await tx.couponCard.findFirst({
-    where: { couponId: coupon.id, customerId },
-    orderBy: { cycle: 'desc' },
-  });
-  // No acumulativo: con un bono sin usar, esta tarjeta no suma.
-  if (latest?.status === CouponCardStatus.EARNED) return;
+  // Si varios cupones califican con la misma compra, el sello va a la
+  // tarjeta más atrasada (la de menos sellos).
+  candidates.sort((a, b) => a.stamps - b.stamps);
+  const chosen = candidates[0];
 
   const card =
-    latest?.status === CouponCardStatus.IN_PROGRESS
-      ? latest
-      : await tx.couponCard.create({
-          data: {
-            couponId: coupon.id,
-            customerId,
-            cycle: (latest?.cycle ?? 0) + 1,
-          },
-        });
+    chosen.card ??
+    (await tx.couponCard.create({
+      data: { couponId: chosen.coupon.id, customerId, cycle: 1 },
+    }));
 
   await tx.couponStamp.create({
     data: {
-      couponId: coupon.id,
+      couponId: chosen.coupon.id,
       cardId: card.id,
       reservationKey: key,
       reservationId: members[0].id,
       courts: members.length,
       courtNames: members.map((m) => m.court.name),
-      amount: members.reduce((sum, m) => sum + Number(m.totalPrice), 0),
+      amount,
       playedAt,
     },
   });
 
-  const stamps = await tx.couponStamp.count({ where: { cardId: card.id } });
-  if (stamps >= coupon.requiredReservations) {
+  if (chosen.stamps + 1 >= chosen.coupon.requiredReservations) {
     await tx.couponCard.update({
       where: { id: card.id },
       data: { status: CouponCardStatus.EARNED, earnedAt: now },
     });
   }
+
+  const customer = await tx.customer.findUnique({
+    where: { id: customerId },
+    select: { name: true },
+  });
+  return { couponName: chosen.coupon.name, customerName: customer?.name ?? '' };
 }
 
 /** La reserva dejó de estar jugada: se quita su marca, salvo si el bono ya se usó. */

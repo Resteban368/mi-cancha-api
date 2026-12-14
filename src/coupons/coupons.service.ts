@@ -94,6 +94,7 @@ export class CouponsService {
         businessId,
         name: dto.name.trim(),
         requiredReservations: dto.requiredReservations,
+        minAmount: dto.minAmount ?? null,
         rewardType: dto.rewardType,
         percent:
           dto.rewardType === CouponRewardType.PERCENT ? dto.percent : null,
@@ -124,6 +125,7 @@ export class CouponsService {
       data: {
         name: dto.name?.trim(),
         rewardDescription: dto.rewardDescription?.trim(),
+        minAmount: dto.minAmount,
         expiresAt:
           dto.expiresOn === undefined
             ? undefined
@@ -642,6 +644,7 @@ function toCouponDto(
     id: c.id,
     name: c.name,
     requiredReservations: c.requiredReservations,
+    minAmount: c.minAmount == null ? null : Number(c.minAmount),
     rewardType: c.rewardType,
     percent: c.percent,
     rewardDescription: c.rewardDescription,

@@ -4,6 +4,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -32,11 +33,21 @@ export class CreateCouponDto {
   @NoMarkup()
   name: string;
 
-  /** Reservas jugadas y pagadas para ganar el bono. @example 10 */
+  /** Reservas pagadas por completo para ganar el bono. @example 10 */
   @IsInt()
   @Min(1)
   @Max(100)
   requiredReservations: number;
+
+  /**
+   * Valor mínimo que debe sumar la reserva (o su grupo) para contar un sello;
+   * null o sin valor, cualquier monto cuenta. @example 80000
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(1)
+  @Max(1_000_000_000)
+  minAmount?: number | null;
 
   @ApiProperty({ enum: CouponRewardType })
   @IsEnum(CouponRewardType)
@@ -95,6 +106,8 @@ export class CouponDto {
   id: string;
   name: string;
   requiredReservations: number;
+  /** null = cualquier monto cuenta. */
+  minAmount: number | null;
   @ApiProperty({ enum: CouponRewardType })
   rewardType: CouponRewardType;
   percent: number | null;

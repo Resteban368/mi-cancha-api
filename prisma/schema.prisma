@@ -1288,6 +1288,9 @@ model Coupon {
   percent              Int?
   /// Texto del premio que ven el negocio y el jugador.
   rewardDescription    String
+  /// Valor mínimo que debe sumar la reserva (o su grupo) para contar un sello;
+  /// null = cualquier monto cuenta.
+  minAmount            Decimal?         @db.Decimal(12, 2)
   /// Desde esta fecha no suma reservas ni se puede redimir; null = no vence.
   expiresAt            DateTime?
   /// Imagen opcional. El id cambia con cada subida: es el de la URL pública.
