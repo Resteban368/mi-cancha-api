@@ -7,10 +7,10 @@ export const PANEL_URL = 'https://negocio.micanchaapp.com';
 export const PLAYER_LOGIN_URL = 'https://www.micanchaapp.com/reservar/ingresar';
 
 /** WhatsApp de Mi Cancha para planes, registro y soporte, en formato internacional sin "+". */
-export const WHATSAPP_NUMERO = '573203515491';
+export const WHATSAPP_NUMERO = '573208806654';
 
 /** El mismo número, para mostrarlo en pantalla. */
-export const WHATSAPP_TELEFONO = '+57 320 351 5491';
+export const WHATSAPP_TELEFONO = '+57 320 880 6654';
 
 /** Enlace a WhatsApp con un mensaje ya escrito, para saber desde dónde nos escriben. */
 export const whatsapp = (mensaje: string) =>
