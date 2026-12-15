@@ -569,6 +569,15 @@ function SubscriptionCard({
                     : `día ${Math.min(15, Math.max(1, 15 - (subscription.trialDaysLeft ?? 0) + 1))} de 15 (quedan ${subscription.trialDaysLeft ?? 0})`}
                 </p>
               )}
+              {!subscription?.trialEndsAt && subscription?.plan.name !== 'Prueba' && (
+              {subscription?.trialEndsAt && (
+                <p className="mt-1 text-sm text-fg-2" data-testid="trial-days">
+                  Prueba gratuita de 15 días ·{' '}
+                  {subscription.trialExpired
+                    ? 'vencida'
+                    : `día ${Math.min(15, Math.max(1, 15 - (subscription.trialDaysLeft ?? 0) + 1))} de 15 (quedan ${subscription.trialDaysLeft ?? 0})`}
+                </p>
+              )}
               {!subscription?.trialEndsAt && (
                 onClick={() => setMode('custom')}
               >
