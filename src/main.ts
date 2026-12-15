@@ -10,6 +10,9 @@ async function bootstrap() {
   const config = app.get(ConfigService);
   const isProduction = config.get<string>('NODE_ENV') === 'production';
   setupApp(app);
+  // Detrás del proxy de EasyPanel (un salto) la IP del cliente llega en x-forwarded-for; sin
+  // esto el límite de peticiones (@Throttle) ve la IP del proxy y todos comparten el contador.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
   // Headers de seguridad (clickjacking, MIME sniffing, referrer, etc.). La
   // Content-Security-Policy solo aplica en producción: en dev bloquearía los
