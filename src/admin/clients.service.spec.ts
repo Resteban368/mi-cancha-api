@@ -428,7 +428,10 @@ describe('ClientsService', () => {
   describe('assignCustomPlan', () => {
     it('crea un plan a medida la primera vez', async () => {
       prisma.business.findUnique
-        .mockResolvedValueOnce({ name: 'Canchas del Norte', subscription: null })
+        .mockResolvedValueOnce({
+          name: 'Canchas del Norte',
+          subscription: null,
+        })
         .mockResolvedValueOnce({
           id: 'biz-1',
           subscription: null,
@@ -695,6 +698,105 @@ describe('ClientsService', () => {
       await expect(
         service.updateOwner('x', { fullName: 'Ana' }),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('wipeData', () => {
+    const wiped = [
+      'slotHold',
+      'couponPayment',
+      'coupon',
+      'refund',
+      'payment',
+      'sale',
+      'stockMovement',
+      'product',
+      'cashExpense',
+      'cashMovement',
+      'cashSession',
+      'supplier',
+      'reservation',
+      'reservationGroup',
+      'customer',
+    ] as const;
+    const stored = (imagePath: string | null = null) => ({
+      id: 'biz-1',
+      name: 'Canchas del Norte',
+      coupons: [{ imagePath }],
+    });
+
+    beforeEach(() => {
+      prisma.business.findUnique.mockResolvedValue(stored());
+      prisma.business.count.mockResolvedValue(1);
+      for (const model of [
+        'reservation',
+        'payment',
+        'refund',
+        'sale',
+        'product',
+        'stockMovement',
+        'supplier',
+        'cashSession',
+        'coupon',
+        'couponCard',
+        'customer',
+      ] as const) {
+        prisma[model].count.mockResolvedValue(2);
+      }
+    });
+
+    it('borra toda la operación del negocio y solo la de ese negocio', async () => {
+      const counts = await service.wipeData('biz-1', 'Canchas del Norte');
+      for (const model of wiped) {
+        expect(prisma[model].deleteMany).toHaveBeenCalledWith({
+          where: { businessId: 'biz-1' },
+        });
+      }
+      expect(counts.reservations).toBe(2);
+    });
+
+    it('conserva el negocio, sus canchas, la cuenta y el plan', async () => {
+      await service.wipeData('biz-1', 'Canchas del Norte');
+      expect(prisma.business.delete).not.toHaveBeenCalled();
+      expect(prisma.court.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+      expect(prisma.user.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.subscription.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('acepta el nombre sin distinguir mayúsculas ni espacios', async () => {
+      await service.wipeData('biz-1', '  canchas del norte ');
+      expect(prisma.customer.deleteMany).toHaveBeenCalled();
+    });
+
+    it('no borra nada si el nombre no coincide', async () => {
+      await expect(service.wipeData('biz-1', 'Otro')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.reservation.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('falla si el cliente no existe', async () => {
+      prisma.business.findUnique.mockResolvedValue(null);
+      await expect(service.wipeData('nada', 'x')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('si falla la base, no borra las imágenes de los cupones', async () => {
+      prisma.business.findUnique.mockResolvedValue(stored('coupons/a.png'));
+      prisma.$transaction.mockRejectedValueOnce(new Error('db'));
+      await expect(
+        service.wipeData('biz-1', 'Canchas del Norte'),
+      ).rejects.toThrow('db');
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it('borra las imágenes de los cupones al terminar', async () => {
+      prisma.business.findUnique.mockResolvedValue(stored('coupons/a.png'));
+      await service.wipeData('biz-1', 'Canchas del Norte');
+      expect(storage.delete).toHaveBeenCalledWith('coupons/a.png');
     });
   });
 

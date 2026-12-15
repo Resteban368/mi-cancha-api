@@ -517,3 +517,20 @@ export interface Catalogs {
   paymentMethods: { code: string; name: string; requiresReference: boolean }[];
   courtSurfaces: { code: string; name: string; sports: Sport[] }[];
 }
+
+/** Cuántos registros borra la limpieza de datos de un negocio. */
+export interface ClientDataCounts {
+  reservations: number;
+  /** De las anteriores, las que aún no se han jugado. */
+  upcomingReservations: number;
+  payments: number;
+  refunds: number;
+  sales: number;
+  products: number;
+  stockMovements: number;
+  suppliers: number;
+  cashSessions: number;
+  coupons: number;
+  couponCards: number;
+  customers: number;
+}

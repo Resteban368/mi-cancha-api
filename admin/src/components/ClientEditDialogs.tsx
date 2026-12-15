@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { api, errorMessage } from '../lib/api';
 import { useToast } from '../lib/toast';
-import type { ClientDetail } from '../lib/types';
+import type { ClientDataCounts, ClientDetail } from '../lib/types';
+import { useApi } from '../lib/useApi';
 import { CityPicker } from './CityPicker';
 import { AlertIcon } from './icons';
 import { Button, Field, Input, Modal } from './ui';
@@ -232,6 +233,100 @@ export function DeleteClientModal({
           </Button>
           <Button type="submit" variant="danger" disabled={!matches || deleting}>
             {deleting ? 'Eliminando...' : 'Eliminar definitivamente'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const WIPE_ROWS: { key: keyof ClientDataCounts; label: string }[] = [
+  { key: 'reservations', label: 'Reservas' },
+  { key: 'payments', label: 'Pagos' },
+  { key: 'refunds', label: 'Devoluciones' },
+  { key: 'sales', label: 'Ventas' },
+  { key: 'cashSessions', label: 'Turnos de caja' },
+  { key: 'products', label: 'Productos' },
+  { key: 'stockMovements', label: 'Movimientos de inventario' },
+  { key: 'suppliers', label: 'Proveedores' },
+  { key: 'coupons', label: 'Cupones' },
+  { key: 'couponCards', label: 'Tarjetas de cupón' },
+  { key: 'customers', label: 'Clientes del negocio' },
+];
+
+/** Limpia la operación del negocio para que empiece de cero; muestra qué se borrará y pide escribir su nombre. */
+export function WipeClientDataModal({
+  client,
+  onClose,
+  onWiped,
+}: {
+  client: ClientDetail;
+  onClose: () => void;
+  onWiped: () => void;
+}) {
+  const toast = useToast();
+  const counts = useApi<ClientDataCounts>(`/admin/clients/${client.id}/data-counts`);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [wiping, setWiping] = useState(false);
+  const matches = typed.trim().toLowerCase() === client.name.trim().toLowerCase();
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!matches || !counts.data) return;
+    setError(null);
+    setWiping(true);
+    try {
+      await api(`/admin/clients/${client.id}/wipe-data`, { method: 'POST', body: { confirmName: typed } });
+      toast('Datos del negocio limpiados', 'success');
+      onWiped();
+    } catch (e) {
+      setError(errorMessage(e));
+      setWiping(false);
+    }
+  }
+
+  return (
+    <Modal open title="Limpiar datos del negocio" onClose={wiping ? () => undefined : onClose}>
+      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        {error && <FormError message={error} />}
+        {counts.error && <FormError message={counts.error} />}
+        <div className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+          <strong>{client.name}</strong> empezará desde cero. Esto se borra de forma definitiva y no se puede deshacer.
+        </div>
+        {counts.data ? (
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
+            {WIPE_ROWS.map(({ key, label }) => (
+              <div key={key} className="flex items-baseline justify-between gap-2">
+                <dt className="text-fg-3">{label}</dt>
+                <dd className="font-semibold tabular-nums text-fg">{counts.data?.[key]}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          !counts.error && <p className="text-sm text-fg-3">Contando registros…</p>
+        )}
+        {(counts.data?.upcomingReservations ?? 0) > 0 && (
+          <div className="flex gap-2 rounded-lg border border-danger/40 p-3 text-sm text-danger">
+            <AlertIcon width={16} height={16} className="mt-0.5 shrink-0" />
+            <span>
+              Hay <strong>{counts.data?.upcomingReservations}</strong> reservas por jugar. Se borrarán y no se avisará a
+              los jugadores.
+            </span>
+          </div>
+        )}
+        <p className="text-sm text-fg-3">
+          Se conservan el negocio, sus canchas y fotos, la cuenta del responsable, el plan y las cuentas de los jugadores.
+        </p>
+        <Field label={`Escribe «${client.name}» para confirmar`}>
+          {(id) => <Input id={id} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />}
+        </Field>
+        <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={wiping}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant="danger" disabled={!matches || !counts.data || wiping}>
+            {wiping ? 'Limpiando...' : 'Limpiar datos definitivamente'}
           </Button>
         </div>
       </form>

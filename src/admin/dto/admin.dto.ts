@@ -459,6 +459,30 @@ export class UsersQueryDto extends PageQueryDto {
   banned?: boolean;
 }
 
+export class WipeClientDataDto {
+  /** Nombre del negocio, escrito por quien confirma la limpieza. */
+  @IsString()
+  @MaxLength(200)
+  confirmName: string;
+}
+
+/** Cuántos registros tiene (o tenía) el negocio de cada tipo que borra la limpieza. */
+export class ClientDataCountsDto {
+  reservations: number;
+  /** De las anteriores, las que aún no se han jugado. */
+  upcomingReservations: number;
+  payments: number;
+  refunds: number;
+  sales: number;
+  products: number;
+  stockMovements: number;
+  suppliers: number;
+  cashSessions: number;
+  coupons: number;
+  couponCards: number;
+  customers: number;
+}
+
 export class DeleteUsersDto {
   /** Ids de los jugadores a eliminar (hasta 100 por vez). */
   @IsArray()

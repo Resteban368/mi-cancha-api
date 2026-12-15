@@ -42,6 +42,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { FileStorage } from '../storage/file-storage.js';
 import {
   AssignCustomPlanDto,
+  ClientDataCountsDto,
   ClientDetailDto,
   ClientDto,
   CreateClientDto,
@@ -511,7 +512,9 @@ export class ClientsService {
       where: { id: businessId },
       select: {
         name: true,
-        subscription: { select: { plan: { select: { id: true, isCustom: true } } } },
+        subscription: {
+          select: { plan: { select: { id: true, isCustom: true } } },
+        },
       },
     });
     if (!business) throw new NotFoundException('El cliente no existe');
@@ -622,6 +625,125 @@ export class ClientsService {
    * Elimina el cliente de forma definitiva: negocio, canchas, reservas, clientes, pagos y la cuenta
    * del responsable. Las fotos se borran del almacenamiento después (si falla, solo se avisa en el log).
    */
+  /** Lo que borraría la limpieza del negocio, para mostrarlo antes de confirmar. */
+  async dataCounts(
+    businessId: string,
+    now = new Date(),
+  ): Promise<ClientDataCountsDto> {
+    await this.requireClient(businessId);
+    const where = { businessId };
+    const [
+      reservations,
+      upcomingReservations,
+      payments,
+      refunds,
+      sales,
+      products,
+      stockMovements,
+      suppliers,
+      cashSessions,
+      coupons,
+      couponCards,
+      customers,
+    ] = await Promise.all([
+      this.prisma.reservation.count({ where }),
+      this.prisma.reservation.count({
+        where: {
+          businessId,
+          start: { gte: now },
+          status: { not: ReservationStatus.CANCELLED },
+        },
+      }),
+      this.prisma.payment.count({ where }),
+      this.prisma.refund.count({ where }),
+      this.prisma.sale.count({ where }),
+      this.prisma.product.count({ where }),
+      this.prisma.stockMovement.count({ where }),
+      this.prisma.supplier.count({ where }),
+      this.prisma.cashSession.count({ where }),
+      this.prisma.coupon.count({ where }),
+      this.prisma.couponCard.count({ where: { coupon: { businessId } } }),
+      this.prisma.customer.count({ where }),
+    ]);
+    return {
+      reservations,
+      upcomingReservations,
+      payments,
+      refunds,
+      sales,
+      products,
+      stockMovements,
+      suppliers,
+      cashSessions,
+      coupons,
+      couponCards,
+      customers,
+    };
+  }
+
+  /**
+   * Deja el negocio como recién creado: borra su operación (reservas, pagos, ventas, caja,
+   * inventario, cupones y clientes). Conserva el negocio, sus canchas y fotos, la cuenta del
+   * responsable, el plan y las cuentas de los jugadores. Es todo o nada.
+   */
+  async wipeData(
+    businessId: string,
+    confirmName: string,
+  ): Promise<ClientDataCountsDto> {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: {
+        name: true,
+        coupons: { select: { imagePath: true } },
+      },
+    });
+    if (!business) throw new NotFoundException('El cliente no existe');
+    if (!sameName(confirmName, business.name)) {
+      throw new BadRequestException(
+        'El nombre escrito no coincide con el del negocio',
+      );
+    }
+
+    const counts = await this.dataCounts(businessId);
+    const where = { businessId };
+    // El resto cae en cascada: tarjetas y sellos con el cupón, ítems con la venta,
+    // gastos y movimientos con el turno de caja.
+    await this.prisma.$transaction([
+      this.prisma.slotHold.deleteMany({ where }),
+      this.prisma.couponPayment.deleteMany({ where }),
+      this.prisma.coupon.deleteMany({ where }),
+      this.prisma.refund.deleteMany({ where }),
+      this.prisma.payment.deleteMany({ where }),
+      this.prisma.sale.deleteMany({ where }),
+      this.prisma.stockMovement.deleteMany({ where }),
+      this.prisma.product.deleteMany({ where }),
+      this.prisma.cashExpense.deleteMany({ where }),
+      this.prisma.cashMovement.deleteMany({ where }),
+      this.prisma.cashSession.deleteMany({ where }),
+      this.prisma.supplier.deleteMany({ where }),
+      this.prisma.reservation.deleteMany({ where }),
+      this.prisma.reservationGroup.deleteMany({ where }),
+      this.prisma.customer.deleteMany({ where }),
+    ]);
+
+    await Promise.all(
+      business.coupons.flatMap(({ imagePath }) =>
+        imagePath
+          ? [
+              this.storage
+                .delete(imagePath)
+                .catch((error: unknown) =>
+                  this.logger.warn(
+                    `No se pudo borrar ${imagePath}: ${String(error)}`,
+                  ),
+                ),
+            ]
+          : [],
+      ),
+    );
+    return counts;
+  }
+
   async remove(businessId: string): Promise<void> {
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
@@ -660,6 +782,11 @@ export class ClientsService {
   }
 }
 
+/** Compara nombres como lo hace el diálogo de confirmación. */
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 /** Solo un plan por canchas admite indicar cuántas se contratan. */
 function assertCourtsAllowed(
   plan: { name: string; pricedByCourts: boolean },
@@ -673,7 +800,9 @@ function assertCourtsAllowed(
 }
 
 /** El plan como lo ve el cliente: con su precio y límite, sin la tabla completa. */
-function contractedPlan(subscription: NonNullable<ClientRecord['subscription']>) {
+function contractedPlan(
+  subscription: NonNullable<ClientRecord['subscription']>,
+) {
   const { courtPrices: _table, ...plan } = subscription.plan;
   return { ...plan, ...subscriptionTerms(subscription) };
 }

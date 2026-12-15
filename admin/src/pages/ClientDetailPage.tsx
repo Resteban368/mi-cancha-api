@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { StatTile } from '../components/charts/StatTile';
 import { ClientCourts } from '../components/ClientCourts';
 import { ClientCover } from '../components/ClientCover';
-import { DeleteClientModal, EditBusinessModal, EditOwnerModal } from '../components/ClientEditDialogs';
+import { DeleteClientModal, EditBusinessModal, EditOwnerModal, WipeClientDataModal } from '../components/ClientEditDialogs';
 import { ClientCustomers } from '../components/ClientCustomers';
 import { ClientLocationMap } from '../components/ClientLocationMap';
 import { ClientModules } from '../components/ClientModules';
@@ -89,7 +89,7 @@ function ClientDetailView({
 }) {
   const { owner, subscription, stats } = data;
   const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<'business' | 'owner' | 'delete' | null>(null);
+  const [editing, setEditing] = useState<'business' | 'owner' | 'delete' | 'wipe' | null>(null);
   const [cancelling, setCancelling] = useState<ClientDetail['recentReservations'][number] | null>(null);
   const [version, setVersion] = useState(0);
   const refresh = () => {
@@ -351,6 +351,19 @@ function ClientDetailView({
 
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/40 bg-surface px-5 py-4">
         <div>
+          <h2 className="text-base font-semibold text-danger">Limpiar datos</h2>
+          <p className="mt-0.5 text-sm text-fg-3">
+            Borra reservas, pagos, ventas, caja, inventario, cupones y clientes para que el negocio empiece desde cero.
+            No se puede deshacer.
+          </p>
+        </div>
+        <Button variant="danger" onClick={() => setEditing('wipe')}>
+          <TrashIcon width={14} height={14} /> Limpiar datos
+        </Button>
+      </section>
+
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/40 bg-surface px-5 py-4">
+        <div>
           <h2 className="text-base font-semibold text-danger">Eliminar cliente</h2>
           <p className="mt-0.5 text-sm text-fg-3">
             Borra el negocio, sus datos y la cuenta del responsable. No se puede deshacer.
@@ -384,6 +397,16 @@ function ClientDetailView({
         />
       )}
       {editing === 'delete' && <DeleteClientModal open client={data} onClose={() => setEditing(null)} />}
+      {editing === 'wipe' && (
+        <WipeClientDataModal
+          client={data}
+          onClose={() => setEditing(null)}
+          onWiped={() => {
+            setEditing(null);
+            refresh();
+          }}
+        />
+      )}
 
       {creating && (
         <NewReservationModal

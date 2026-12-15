@@ -36,6 +36,7 @@ export const AUDIT_RULES: Record<string, AuditRule> = {
   'PATCH /admin/clients/:id': admin('client.updated', 'Business'),
   'PATCH /admin/clients/:id/owner': admin('client.owner_updated', 'Business'),
   'DELETE /admin/clients/:id': admin('client.deleted', 'Business'),
+  'POST /admin/clients/:id/wipe-data': admin('client.data_wiped', 'Business'),
   'POST /admin/clients/:id/support-access': admin('client.support_access', 'Business'),
   'PUT /admin/clients/:id/image': admin('client.image_set', 'Business'),
   'DELETE /admin/clients/:id/image': admin('client.image_removed', 'Business'),

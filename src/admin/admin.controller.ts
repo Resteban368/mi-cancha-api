@@ -72,6 +72,7 @@ import { ClientsService } from './clients.service.js';
 import { DashboardService } from './dashboard.service.js';
 import {
   AssignCustomPlanDto,
+  ClientDataCountsDto,
   ClientDetailDto,
   ClientDto,
   ClientPageDto,
@@ -85,6 +86,7 @@ import {
   DeleteUsersResultDto,
   UpdateClientDto,
   UpdateClientOwnerDto,
+  WipeClientDataDto,
   UpdateBillingSettingsDto,
   UpdatePlanDto,
   UpdateModulesDto,
@@ -193,6 +195,29 @@ export class AdminController {
     @Body() dto: UpdateClientOwnerDto,
   ): Promise<ClientDetailDto> {
     return this.clientsService.updateOwner(id, dto);
+  }
+
+  @Get('clients/:id/data-counts')
+  @ApiOperation({
+    summary: 'Cuántos registros borraría la limpieza de datos del cliente',
+  })
+  clientDataCounts(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ClientDataCountsDto> {
+    return this.clientsService.dataCounts(id);
+  }
+
+  @Post('clients/:id/wipe-data')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Limpiar los datos del negocio: reservas, pagos, ventas, caja, inventario, cupones y clientes',
+  })
+  wipeClientData(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: WipeClientDataDto,
+  ): Promise<ClientDataCountsDto> {
+    return this.clientsService.wipeData(id, dto.confirmName);
   }
 
   @Delete('clients/:id')
