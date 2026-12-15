@@ -38,6 +38,7 @@ hay un secreto pendiente de /auth/mfa/setup sin confirmar."
   }
   Business {
     String id PK
+    Int paymentSeq "Último consecutivo de pago asignado (ver Payment.number)."
     String ownerId FK, UK
     String name
     String address
@@ -207,6 +208,8 @@ llegaron por la web y aún no la registran (el negocio siempre la pide)."
     String note "opcional"
     String rejectionReason "opcional"
     Boolean registeredByBusiness
+    Int number "Consecutivo del pago dentro del negocio (1, 2, 3…). Lo asigna un trigger de la base al insertar
+(cuenta en Business.paymentSeq): nunca se manda desde el código."
     String saleId FK "opcional · Venta que se pagó con este pago (concepto VENTA). Una venta puede pagarse con varios métodos: un pago por método."
     String registerId FK "opcional · En negocios con varias cajas: cuál la cobró (para el cierre de ese cajero).
 Null en pagos en línea del jugador o si el negocio usa la caja clásica."
@@ -577,6 +580,8 @@ Los pagos anteriores al desglose quedan en 0 y sin canchas."
     CouponRewardType rewardType
     Int percent "opcional · Solo en PERCENT: de 1 a 100."
     String rewardDescription "Texto del premio que ven el negocio y el jugador."
+    Decimal minAmount "opcional · Valor mínimo que debe sumar la reserva (o su grupo) para contar un sello;
+null = cualquier monto cuenta."
     DateTime expiresAt "opcional · Desde esta fecha no suma reservas ni se puede redimir; null = no vence."
     String imageId UK "opcional · Imagen opcional. El id cambia con cada subida: es el de la URL pública."
     String imagePath "opcional"
@@ -1195,6 +1200,7 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 - Customer: (businessId, phone)
 - Customer: (businessId, documentId)
 - Customer: (businessId, userId)
+- Payment: (businessId, number)
 - Product: (businessId, name)
 - Product: (businessId, code)
 - Employee: (businessId, documentId)

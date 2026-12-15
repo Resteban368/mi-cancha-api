@@ -20,6 +20,10 @@ import {
   RejectPaymentDto,
 } from './dto/payment.dto.js';
 import { assertValidLines } from './payment-lines.js';
+import {
+  assertFitsBalance,
+  lockedReservationBalance,
+} from './reservation-balance.js';
 import { PaymentSplit, splitPayments } from './payment-split.js';
 
 const paymentInclude = {
@@ -172,6 +176,14 @@ export class PaymentsService {
 
     let stamp: StampedCoupon | null = null;
     const payment = await this.prisma.$transaction(async (tx) => {
+      if (dto.reservationId) {
+        await this.assertReservationAccepts(
+          tx,
+          businessId,
+          dto.reservationId,
+          dto.amount,
+        );
+      }
       const created = await tx.payment.create({
         data: {
           businessId,
@@ -241,6 +253,14 @@ export class PaymentsService {
     let stamp: StampedCoupon | null = null;
     const payments = await this.prisma.$transaction(async (tx) => {
       const created: PaymentWithReservation[] = [];
+      if (dto.reservationId) {
+        await this.assertReservationAccepts(
+          tx,
+          businessId,
+          dto.reservationId,
+          dto.lines.reduce((sum, l) => sum + l.amount, 0),
+        );
+      }
       for (const [i, line] of dto.lines.entries()) {
         const method = methods[i];
         const reference = line.reference?.trim() || null;
@@ -285,6 +305,26 @@ export class PaymentsService {
     );
   }
 
+  /**
+   * La reserva solo recibe pagos mientras tenga saldo y sin pasarse de él:
+   * pagada del todo no admite otro pago, y se puede pagar menos (queda un
+   * restante) o todo lo que falta.
+   */
+  private async assertReservationAccepts(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    reservationId: string,
+    amount: number,
+  ): Promise<void> {
+    const balance = await lockedReservationBalance(
+      tx,
+      businessId,
+      reservationId,
+    );
+    if (balance === null) throw new NotFoundException('La reserva no existe');
+    assertFitsBalance(balance, amount);
+  }
+
   approve(ownerId: string, paymentId: string): Promise<PaymentDto> {
     return this.resolvePending(ownerId, paymentId, {
       status: PaymentStatus.APPROVED,
@@ -308,6 +348,24 @@ export class PaymentsService {
     data: Prisma.PaymentUpdateManyMutationInput,
   ): Promise<PaymentDto> {
     const businessId = await this.businesses.requireBusinessId(ownerId);
+    if (data.status === PaymentStatus.APPROVED) {
+      // Un pago en línea pendiente no se aprueba si la reserva ya se pagó por otro lado.
+      const pending = await this.prisma.payment.findFirst({
+        where: { id: paymentId, businessId, status: PaymentStatus.PENDING },
+        select: { reservationId: true, amount: true },
+      });
+      if (pending?.reservationId) {
+        const { reservationId } = pending;
+        await this.prisma.$transaction((tx) =>
+          this.assertReservationAccepts(
+            tx,
+            businessId,
+            reservationId,
+            Number(pending.amount),
+          ),
+        );
+      }
+    }
     // updateMany con el estado en el filtro evita aprobar dos veces en paralelo.
     const { count } = await this.prisma.payment.updateMany({
       where: { id: paymentId, businessId, status: PaymentStatus.PENDING },
@@ -339,6 +397,7 @@ function toPaymentDto(
 ): PaymentDto {
   return {
     id: p.id,
+    number: p.number,
     customerName: p.customerName,
     amount: Number(p.amount),
     method: p.method.code,

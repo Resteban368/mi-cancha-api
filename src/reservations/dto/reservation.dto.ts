@@ -326,6 +326,8 @@ export class SportAvailabilityDto {
 
 export class ReservationPaymentDto {
   id: string;
+  /** Consecutivo del pago dentro del negocio (Pago #12). */
+  number: number;
   amount: number;
   method: string;
   @ApiProperty({ enum: PaymentConcept })

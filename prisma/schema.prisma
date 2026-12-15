@@ -159,6 +159,8 @@ model User {
 /// La sede deportiva de un cliente. Cada administrador de negocio tiene exactamente una.
 model Business {
   id                   String    @id @default(uuid())
+  /// Último consecutivo de pago asignado (ver Payment.number).
+  paymentSeq           Int       @default(0)
   ownerId              String    @unique
   owner                User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name                 String
@@ -520,6 +522,9 @@ model Payment {
   note                 String?
   rejectionReason      String?
   registeredByBusiness Boolean        @default(false)
+  /// Consecutivo del pago dentro del negocio (1, 2, 3…). Lo asigna un trigger de la base al insertar
+  /// (cuenta en Business.paymentSeq): nunca se manda desde el código.
+  number               Int            @default(0)
   /// Venta que se pagó con este pago (concepto VENTA). Una venta puede pagarse con varios métodos: un pago por método.
   saleId               String?
   sale                 Sale?          @relation(fields: [saleId], references: [id], onDelete: SetNull)
@@ -532,6 +537,7 @@ model Payment {
 
   refund Refund?
 
+  @@unique([businessId, number])
   @@index([businessId, status, receivedAt])
   @@index([methodId])
   @@index([saleId])

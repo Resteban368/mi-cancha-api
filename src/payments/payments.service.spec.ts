@@ -48,6 +48,31 @@ function storedPayment(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** Reservas que ve el cálculo del saldo: lo que se debe y lo ya pagado. */
+function reservationOwing(
+  prisma: PrismaMock,
+  owed: number,
+  paid: number[] = [],
+  consumptions = 0,
+) {
+  prisma.reservation.findFirst.mockResolvedValue({ id: 'res-1', group: null });
+  prisma.reservation.updateMany.mockResolvedValue({ count: 1 });
+  prisma.reservation.findMany.mockImplementation((args: any) =>
+    Promise.resolve(
+      args?.select?.consumptionsTotal
+        ? [
+            {
+              id: 'res-1',
+              totalPrice: owed,
+              consumptionsTotal: consumptions,
+              payments: paid.map((amount) => ({ amount })),
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
 describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: PrismaMock;
@@ -85,6 +110,56 @@ describe('PaymentsService', () => {
   });
 
   describe('create', () => {
+    describe('con reserva', () => {
+      const dto = {
+        customerName: 'Camilo',
+        method: 'EFECTIVO',
+        concept: PaymentConcept.SALDO,
+        reservationId: 'res-1',
+      };
+
+      beforeEach(() => {
+        catalogs.resolvePaymentMethod.mockResolvedValue(cash);
+        prisma.payment.create.mockImplementation(({ data }) =>
+          storedPayment({ ...data, method: { code: cash.code } }),
+        );
+      });
+
+      it('si ya está pagada no recibe otro pago', async () => {
+        reservationOwing(prisma, 70_000, [70_000]);
+        await expect(
+          service.create('owner-1', { ...dto, amount: 70_000 }),
+        ).rejects.toThrow('La reserva ya está pagada');
+        expect(prisma.payment.create).not.toHaveBeenCalled();
+      });
+
+      it('un peso más que el saldo no pasa (40 de saldo, 41 no)', async () => {
+        reservationOwing(prisma, 40_000);
+        await expect(
+          service.create('owner-1', { ...dto, amount: 41_000 }),
+        ).rejects.toThrow('supera el saldo');
+        expect(prisma.payment.create).not.toHaveBeenCalled();
+      });
+
+      it('deja pagar el saldo completo', async () => {
+        reservationOwing(prisma, 70_000, [30_000]);
+        await service.create('owner-1', { ...dto, amount: 40_000 });
+        expect(prisma.payment.create).toHaveBeenCalledTimes(1);
+      });
+
+      it('deja pagar menos y queda un restante', async () => {
+        reservationOwing(prisma, 70_000);
+        await service.create('owner-1', { ...dto, amount: 20_000 });
+        expect(prisma.payment.create).toHaveBeenCalledTimes(1);
+      });
+
+      it('los consumos suben el saldo a pagar', async () => {
+        reservationOwing(prisma, 70_000, [70_000], 15_000);
+        await service.create('owner-1', { ...dto, amount: 15_000 });
+        expect(prisma.payment.create).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('con la caja en el tope no registra el cobro en efectivo', async () => {
       catalogs.resolvePaymentMethod.mockResolvedValue(cash);
       cashRegisters.resolveActiveRegisterId.mockResolvedValue('reg-1');
@@ -195,8 +270,7 @@ describe('PaymentsService', () => {
       catalogs.resolvePaymentMethod.mockImplementation((code: string) =>
         Promise.resolve(code === 'NEQUI' ? nequi : cash),
       );
-      prisma.reservation.findFirst.mockResolvedValue({ id: 'res-1' });
-      prisma.reservation.findMany.mockResolvedValue([]);
+      reservationOwing(prisma, 50_000);
       prisma.payment.create.mockImplementation(({ data }) =>
         storedPayment({
           ...data,
@@ -231,6 +305,32 @@ describe('PaymentsService', () => {
         }),
         expect.objectContaining({ amount: 20_000, reference: 'M99' }),
       ]);
+    });
+
+    it('no recibe el pago si la reserva ya está pagada', async () => {
+      reservationOwing(prisma, 50_000, [50_000]);
+      await expect(
+        service.createSplit('owner-1', {
+          customerName: 'Camilo',
+          concept: PaymentConcept.SALDO,
+          reservationId: 'res-1',
+          lines,
+        }),
+      ).rejects.toThrow('ya está pagada');
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('no recibe partes que juntas superan el saldo', async () => {
+      reservationOwing(prisma, 40_000);
+      await expect(
+        service.createSplit('owner-1', {
+          customerName: 'Camilo',
+          concept: PaymentConcept.SALDO,
+          reservationId: 'res-1',
+          lines,
+        }),
+      ).rejects.toThrow('supera el saldo');
+      expect(prisma.payment.create).not.toHaveBeenCalled();
     });
 
     it('con la caja en el tope no registra ninguna parte', async () => {
@@ -308,6 +408,17 @@ describe('PaymentsService', () => {
         data: { status: PaymentStatus.APPROVED },
       });
       expect(result.status).toBe(PaymentStatus.APPROVED);
+    });
+
+    it('no aprueba un pago en línea si la reserva ya se pagó', async () => {
+      reservationOwing(prisma, 70_000, [70_000]);
+      prisma.payment.findFirst.mockResolvedValue(
+        storedPayment({ reservationId: 'res-1', amount: 70_000 }),
+      );
+      await expect(service.approve('owner-1', 'pay-1')).rejects.toThrow(
+        'La reserva ya está pagada',
+      );
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
     });
 
     it('lanza 409 si el pago ya estaba validado', async () => {

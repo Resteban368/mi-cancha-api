@@ -174,6 +174,8 @@ export class RejectPaymentDto {
 
 export class PaymentDto {
   id: string;
+  /** Consecutivo del pago dentro del negocio (Pago #12). */
+  number: number;
   customerName: string;
   amount: number;
   /** Código del método de pago. */

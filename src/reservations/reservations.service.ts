@@ -1347,6 +1347,7 @@ export function toReservationDto(r: ReservationWithRelations): ReservationDto {
     })),
     payments: r.payments.map((p) => ({
       id: p.id,
+      number: p.number,
       amount: Number(p.amount),
       method: p.method.code,
       concept: p.concept,
