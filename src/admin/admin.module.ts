@@ -13,6 +13,8 @@ import { ImpersonationController } from './impersonation.controller.js';
 import { ImpersonationService } from './impersonation.service.js';
 import { PlansService } from './plans.service.js';
 import { UsersService } from './users.service.js';
+import { WidgetController } from './widget.controller.js';
+import { WidgetStatsService } from './widget-stats.service.js';
 
 @Module({
   imports: [
@@ -22,7 +24,12 @@ import { UsersService } from './users.service.js';
     CustomersModule,
     RefundsModule,
   ],
-  controllers: [AdminController, BillingController, ImpersonationController],
+  controllers: [
+    AdminController,
+    BillingController,
+    ImpersonationController,
+    WidgetController,
+  ],
   providers: [
     DashboardService,
     ClientsService,
@@ -30,6 +37,7 @@ import { UsersService } from './users.service.js';
     PlansService,
     BillingService,
     ImpersonationService,
+    WidgetStatsService,
   ],
 })
 export class AdminModule {}

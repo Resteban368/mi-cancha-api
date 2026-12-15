@@ -137,6 +137,15 @@ export class EnvironmentVariables {
   @Matches(/^(\+[1-9]\d{6,14}|MG[0-9a-f]{32})$/)
   TWILIO_FROM_NUMBER?: string;
 
+  /**
+   * Clave del widget del iPhone (`GET /widget/stats`, header `x-widget-key`). Sin ella el
+   * endpoint responde 404. `openssl rand -hex 32`.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(32)
+  WIDGET_API_KEY?: string;
+
   /** Secreto para el HMAC de los códigos OTP y de las IP en auditoría (mín. 32). */
   @IsString()
   @MinLength(32)
