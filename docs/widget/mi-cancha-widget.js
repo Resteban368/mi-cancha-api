@@ -107,7 +107,7 @@ function build(d, family, stale) {
     text(w, "Altas · últimos 14 días", 11, MUTED, false);
     w.addSpacer(4);
     const charts = w.addStack();
-    const cw = 150, ch = 50;
+    const cw = 135, ch = 50;
     const a = charts.addStack(); a.layoutVertically();
     chart(a, days.map((x) => x.users), GREEN, cw, ch);
     text(a, "usuarios", 10, MUTED, false);
@@ -121,6 +121,8 @@ function build(d, family, stale) {
     text(w, exp.expiringSoon > 0 ? `⚠️ Vencen en 3 días (${exp.expiringSoon})` : "✅ Nada vence en 3 días",
       13, exp.expiringSoon > 0 ? AMBER : GREEN, true);
     exp.expiringNames.forEach((n) => text(w, `• ${n}`, 12, FG, false));
+    if (exp.expiringSoon > exp.expiringNames.length)
+      text(w, `+${exp.expiringSoon - exp.expiringNames.length} más`, 11, MUTED, false);
     w.addSpacer(10);
     if (d.lastBusiness) {
       text(w, "Último negocio", 11, MUTED, false);

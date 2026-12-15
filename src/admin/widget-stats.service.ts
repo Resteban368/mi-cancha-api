@@ -70,15 +70,19 @@ export class WidgetStatsService {
     this.utcOffset = config.getOrThrow<string>('APP_UTC_OFFSET');
   }
 
-  private cache: { at: number; data: WidgetStatsDto } | null = null;
+  private cache: { at: number; data: Promise<WidgetStatsDto> } | null = null;
 
   /** Los conteos se recalculan como mucho una vez por minuto, sin importar cuántos refrescos lleguen. */
   async getStats(now = new Date()): Promise<WidgetStatsDto> {
     if (this.cache && now.getTime() - this.cache.at < CACHE_MS) {
       return this.cache.data;
     }
-    const data = await this.compute(now);
+    const data = this.compute(now);
     this.cache = { at: now.getTime(), data };
+    // Si falla, no se queda guardado el error: el siguiente refresco reintenta.
+    data.catch(() => {
+      if (this.cache?.data === data) this.cache = null;
+    });
     return data;
   }
 
@@ -102,6 +106,7 @@ export class WidgetStatsService {
       trial,
       paid,
       expiring,
+      expiringTotal,
       reservationsToday,
       lastBusiness,
       userDays,
@@ -116,7 +121,7 @@ export class WidgetStatsService {
       this.prisma.business.count({ where: { createdAt: { gte: today } } }),
       this.prisma.business.count({ where: { createdAt: { gte: week } } }),
       this.prisma.subscription.count({
-        where: { isActive: true, trialEndsAt: { not: null } },
+        where: { isActive: true, trialEndsAt: { gt: now } },
       }),
       this.prisma.subscription.count({
         where: { isActive: true, trialEndsAt: null },
@@ -129,6 +134,9 @@ export class WidgetStatsService {
         orderBy: { nextPayment: 'asc' },
         take: 3,
         select: { business: { select: { name: true } } },
+      }),
+      this.prisma.subscription.count({
+        where: { isActive: true, nextPayment: { gte: now, lte: soon } },
       }),
       this.prisma.reservation.count({
         where: {
@@ -152,9 +160,6 @@ export class WidgetStatsService {
 
     const userByDay = new Map(userDays.map((r) => [r.day, r.count]));
     const bizByDay = new Map(bizDays.map((r) => [r.day, r.count]));
-    const expiringTotal = await this.prisma.subscription.count({
-      where: { isActive: true, nextPayment: { gte: now, lte: soon } },
-    });
 
     return {
       generatedAt: now.toISOString(),
