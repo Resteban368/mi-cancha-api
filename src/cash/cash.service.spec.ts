@@ -30,6 +30,7 @@ function session(overrides: Record<string, unknown> = {}) {
     summary: null,
     expenses: [],
     movements: [],
+    cuts: [],
     business: { name: 'El Golazo' },
     ...overrides,
   };
@@ -305,6 +306,37 @@ describe('CashService', () => {
     prisma.cashSession.findFirst.mockResolvedValue(null);
     await expect(
       service.close('owner-1', { countedCash: 0 }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('el corte parcial guarda lo esperado y la diferencia sin cerrar la caja', async () => {
+    prisma.cashSession.findFirst.mockResolvedValue(session());
+    prisma.cashCut.create.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({ id: 'cut-1', createdAt: openedAt, ...data }),
+    );
+
+    const result = await service.cut('owner-1', {
+      countedCash: 240_000,
+      note: 'Corte de las 3',
+    });
+
+    expect(prisma.cashCut.create.mock.calls[0][0].data).toMatchObject({
+      sessionId: 'cs-1',
+      expectedCash: 242_500,
+      countedCash: 240_000,
+      difference: -2_500,
+      note: 'Corte de las 3',
+      createdByName: 'Esteban',
+    });
+    expect(result.difference).toBe(-2_500);
+    expect(prisma.cashSession.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('sin caja abierta no hay corte parcial', async () => {
+    prisma.cashSession.findFirst.mockResolvedValue(null);
+    await expect(
+      service.cut('owner-1', { countedCash: 0 }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });

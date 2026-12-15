@@ -17,6 +17,8 @@ import { UserRole } from '../generated/prisma/enums.js';
 import { CashService } from './cash.service.js';
 import {
   CashCurrentDto,
+  CashCutDto,
+  CreateCashCutDto,
   CashExpenseDto,
   CashSessionDto,
   CashSessionsQueryDto,
@@ -63,6 +65,17 @@ export class CashController {
     @Body() dto: CloseCashDto,
   ): Promise<CashSessionDto> {
     return this.cashService.close(user.sub, dto);
+  }
+
+  @Post('cuts')
+  @ApiOperation({
+    summary: 'Corte parcial: contar el efectivo sin cerrar la caja',
+  })
+  cut(
+    @CurrentUser() user: AuthPayload,
+    @Body() dto: CreateCashCutDto,
+  ): Promise<CashCutDto> {
+    return this.cashService.cut(user.sub, dto);
   }
 
   @Get('sessions')

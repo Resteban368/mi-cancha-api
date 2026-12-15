@@ -48,6 +48,20 @@ export class CloseCashDto {
   note?: string;
 }
 
+export class CreateCashCutDto {
+  /** Efectivo contado en el corte. @example 180000 */
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1_000_000_000)
+  countedCash: number;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+}
+
 export class CashSessionsQueryDto extends PageQueryDto {}
 
 export class CashMethodDto {
@@ -200,6 +214,18 @@ export class CashMovementDto {
   voidReason: string | null;
 }
 
+export class CashCutDto {
+  id: string;
+  /** Efectivo esperado en el momento del corte. */
+  expectedCash: number;
+  countedCash: number;
+  /** countedCash - expectedCash; negativo = faltante. */
+  difference: number;
+  note: string | null;
+  createdAt: Date;
+  createdByName: string | null;
+}
+
 export class CashExpenseDto {
   id: string;
   supplierId: string | null;
@@ -249,6 +275,9 @@ export class CashSessionDto {
   cashInTotal: number;
   /** Retiros sin anular (restan al esperado). */
   cashOutTotal: number;
+  /** Cortes parciales hechos con la caja abierta, más recientes primero. */
+  @ApiProperty({ type: [CashCutDto] })
+  cuts: CashCutDto[];
   /** Nombre del negocio (para el comprobante). */
   businessName: string;
 }

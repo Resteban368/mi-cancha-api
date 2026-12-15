@@ -273,6 +273,17 @@ recalcula en cada entrada de mercancía; null = sin entradas todavía."
     String closingNote "opcional"
     Json summary "opcional · Pagos aprobados del turno por método al cerrar: [{ code, name, count, amount }]."
   }
+  CashCut {
+    String id PK
+    String sessionId FK
+    Decimal expectedCash "Efectivo esperado en el momento del corte."
+    Decimal countedCash "Efectivo contado."
+    Decimal difference "countedCash - expectedCash (negativo = faltante)."
+    String note "opcional"
+    String createdById "opcional"
+    String createdByName "opcional"
+    DateTime createdAt
+  }
   CashMovement {
     String id PK
     String businessId FK
@@ -674,6 +685,7 @@ null = cualquier monto cuenta."
   Sale ||--o{ SaleItem : "items"
   Product |o--o{ SaleItem : "saleItems"
   Business ||--o{ CashSession : "cashSessions"
+  CashSession ||--o{ CashCut : "cuts"
   Business ||--o{ CashMovement : "cashMovements"
   CashSession ||--o{ CashMovement : "movements"
   Business ||--o{ Employee : "employees"
@@ -925,6 +937,15 @@ Solo una abierta por negocio (índice único parcial en la migración).
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios CashSession. Si se borra el Business, se borran también sus CashSession.
 - **CashExpense**: Tiene cero o muchos CashExpense (campo expenses). Cada CashExpense apunta a este CashSession.
 - **CashMovement**: Tiene cero o muchos CashMovement (campo movements). Cada CashMovement apunta a este CashSession.
+- **CashCut**: Tiene cero o muchos CashCut (campo cuts). Cada CashCut apunta a este CashSession.
+
+### CashCut
+
+Corte parcial de la caja clásica: cuenta el efectivo con la caja abierta y
+deja registrado cuánto había contra lo esperado. No cambia la caja: sigue
+abierta y el cierre final calcula todo desde la apertura.
+
+- **CashSession**: Pertenece siempre a un CashSession mediante sessionId; un CashSession puede tener varios CashCut. Si se borra el CashSession, se borran también sus CashCut.
 
 ### CashMovement
 

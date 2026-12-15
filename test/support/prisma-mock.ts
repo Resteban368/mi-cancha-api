@@ -75,6 +75,7 @@ export function createPrismaMock() {
     sale: modelMock(),
     saleItem: modelMock(),
     cashSession: modelMock(),
+    cashCut: modelMock(),
     supplier: modelMock(),
     cashExpense: modelMock(),
     cashMovement: modelMock(),

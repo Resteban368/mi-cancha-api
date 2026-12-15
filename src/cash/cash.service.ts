@@ -11,12 +11,14 @@ import { CashMovementType, PaymentStatus } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   CashCurrentDto,
+  CashCutDto,
   CashExpenseDto,
   CashMethodDto,
   CashMovementDto,
   CashSessionDto,
   CashSessionsQueryDto,
   CloseCashDto,
+  CreateCashCutDto,
   CreateCashExpenseDto,
   CreateCashMovementDto,
   CreateSupplierDto,
@@ -43,8 +45,11 @@ type ExpenseRecord = Prisma.CashExpenseGetPayload<{
 const sessionInclude = {
   expenses: { include: expenseInclude, orderBy: { createdAt: 'desc' } },
   movements: { orderBy: { createdAt: 'desc' } },
+  cuts: { orderBy: { createdAt: 'desc' } },
   business: { select: { name: true } },
 } satisfies Prisma.CashSessionInclude;
+
+type CutRecord = SessionRecord['cuts'][number];
 
 type MovementRecord = SessionRecord['movements'][number];
 
@@ -147,6 +152,43 @@ export class CashService {
       include: sessionInclude,
     });
     return toDto(closed);
+  }
+
+  /**
+   * Corte parcial: cuenta el efectivo con la caja abierta y guarda cuánto había
+   * contra lo esperado. No cierra ni cambia nada de la caja.
+   */
+  async cut(ownerId: string, dto: CreateCashCutDto): Promise<CashCutDto> {
+    const businessId = await this.businesses.requireSalesModule(ownerId);
+    const name = await this.userName(ownerId);
+    const open = await this.prisma.cashSession.findFirst({
+      where: { businessId, closedAt: null },
+      include: sessionInclude,
+    });
+    if (!open) {
+      throw new ConflictException('Abre la caja para hacer un corte parcial');
+    }
+    const methods = await this.methods(businessId, open.openedAt, new Date());
+    const moves = movementTotals(open.movements);
+    const expected = expectedCash(
+      Number(open.openingCash),
+      methods,
+      expenseTotals(open.expenses).cash,
+      moves.in,
+      moves.out,
+    );
+    const cut = await this.prisma.cashCut.create({
+      data: {
+        sessionId: open.id,
+        expectedCash: expected,
+        countedCash: dto.countedCash,
+        difference: round2(dto.countedCash - expected),
+        note: dto.note || null,
+        createdById: ownerId,
+        createdByName: name,
+      },
+    });
+    return toCutDto(cut);
   }
 
   async history(
@@ -456,6 +498,18 @@ function movementTotals(movements: MovementRecord[]) {
   return { in: round2(cashIn), out: round2(cashOut) };
 }
 
+function toCutDto(c: CutRecord): CashCutDto {
+  return {
+    id: c.id,
+    expectedCash: Number(c.expectedCash),
+    countedCash: Number(c.countedCash),
+    difference: Number(c.difference),
+    note: c.note,
+    createdAt: c.createdAt,
+    createdByName: c.createdByName,
+  };
+}
+
 function toMovementDto(m: MovementRecord): CashMovementDto {
   return {
     id: m.id,
@@ -546,6 +600,7 @@ function toDto(s: SessionRecord, live?: CashMethodDto[]): CashSessionDto {
     movements: s.movements.map(toMovementDto),
     cashInTotal: moves.in,
     cashOutTotal: moves.out,
+    cuts: s.cuts.map(toCutDto),
     businessName: s.business.name,
   };
 }

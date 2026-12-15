@@ -546,16 +546,16 @@ model Payment {
 /// Producto que vende el negocio por unidad (agua, bebida hidratante, alquiler de petos…).
 /// No se borra: se desactiva, para no romper las ventas que ya lo usan.
 model Product {
-  id         String          @id @default(uuid())
+  id         String           @id @default(uuid())
   businessId String
-  business   Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business   Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   name       String
-  category   ProductCategory @default(OTRO)
+  category   ProductCategory  @default(OTRO)
   /// Precio por unidad en la moneda del negocio.
-  price      Decimal         @db.Decimal(12, 2)
-  isActive   Boolean         @default(true)
+  price      Decimal          @db.Decimal(12, 2)
+  isActive   Boolean          @default(true)
   /// Con el módulo de Inventario: si se controlan sus existencias.
-  trackStock Boolean         @default(false)
+  trackStock Boolean          @default(false)
   /// Código interno del producto (SKU), único por negocio. Si no se escribe se genera (P-0001).
   code       String?
   /// Unidad de presentación (unidad, litro, kg…): catálogo que administra Mi Cancha.
@@ -563,14 +563,14 @@ model Product {
   unit       PresentationUnit @relation(fields: [unitId], references: [id])
   /// Cantidad disponible en su unidad de presentación; admite decimales (2,5 kg).
   /// Solo cuenta si trackStock.
-  stock      Decimal         @default(0) @db.Decimal(12, 3)
+  stock      Decimal          @default(0) @db.Decimal(12, 3)
   /// Alerta de stock bajo cuando stock <= minStock (null = sin alerta).
-  minStock   Decimal?        @db.Decimal(12, 3)
+  minStock   Decimal?         @db.Decimal(12, 3)
   /// Costo promedio ponderado por unidad (solo cuenta si trackStock). Se
   /// recalcula en cada entrada de mercancía; null = sin entradas todavía.
-  avgCost    Decimal?        @db.Decimal(12, 2)
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
+  avgCost    Decimal?         @db.Decimal(12, 2)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
 
   saleItems      SaleItem[]
   stockMovements StockMovement[]
@@ -651,8 +651,30 @@ model CashSession {
 
   expenses  CashExpense[]
   movements CashMovement[]
+  cuts      CashCut[]
 
   @@index([businessId, openedAt])
+}
+
+/// Corte parcial de la caja clásica: cuenta el efectivo con la caja abierta y
+/// deja registrado cuánto había contra lo esperado. No cambia la caja: sigue
+/// abierta y el cierre final calcula todo desde la apertura.
+model CashCut {
+  id            String      @id @default(uuid())
+  sessionId     String
+  session       CashSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// Efectivo esperado en el momento del corte.
+  expectedCash  Decimal     @db.Decimal(12, 2)
+  /// Efectivo contado.
+  countedCash   Decimal     @db.Decimal(12, 2)
+  /// countedCash - expectedCash (negativo = faltante).
+  difference    Decimal     @db.Decimal(12, 2)
+  note          String?
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime    @default(now())
+
+  @@index([sessionId, createdAt])
 }
 
 /// Tipo de movimiento manual de efectivo en la caja.
@@ -1004,17 +1026,17 @@ model BillingSettings {
 
 /// Plan que tiene contratado un negocio, su estado (activo o suspendido) y la fecha del próximo cobro.
 model Subscription {
-  id             String    @id @default(uuid())
-  businessId     String    @unique
-  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  id             String        @id @default(uuid())
+  businessId     String        @unique
+  business       Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
   planId         String
-  plan           Plan      @relation(fields: [planId], references: [id])
+  plan           Plan          @relation(fields: [planId], references: [id])
   /// Canchas contratadas en un plan por canchas; null en los demás planes.
   courts         Int?
-  since          DateTime  @default(now())
+  since          DateTime      @default(now())
   nextPayment    DateTime
-  isActive       Boolean   @default(true)
-  autoBilling    Boolean   @default(true)
+  isActive       Boolean       @default(true)
+  autoBilling    Boolean       @default(true)
   /// Fin de la prueba gratuita; null si el plan es de pago. Vencida la fecha, el negocio queda
   /// como sin plan activo (solo consulta) hasta que se le asigne uno.
   trialEndsAt    DateTime?
