@@ -1,10 +1,6 @@
 // Mi Cancha — widget de monitoreo (Scriptable, iPhone). Tamaños: mediano y grande.
-// 1) Cambia API y KEY. 2) Añade un widget de Scriptable en la pantalla de inicio y elige este script.
-const API = "https://TU-DOMINIO/api/v1/widget/stats";
-// La clave NO va en el script: se guarda una vez en el Keychain del iPhone.
-// Ejecuta una sola vez, desde Scriptable:  Keychain.set("micancha_widget_key", "TU_CLAVE")
-// y luego borra esa línea. Se lee aquí:
-const KEY = Keychain.contains("micancha_widget_key") ? Keychain.get("micancha_widget_key") : "";
+// Añade un widget de Scriptable en la pantalla de inicio y elige este script.
+const API = "https://app.micanchaapp.com/api/v1/widget/stats";
 const CACHE = FileManager.local().joinPath(FileManager.local().documentsDirectory(), "micancha-widget.json");
 
 const BG = new Color("#0b1f17"), FG = Color.white();
@@ -12,7 +8,6 @@ const MUTED = new Color("#8fb3a3"), GREEN = new Color("#4ade80"), AMBER = new Co
 
 async function load() {
   const req = new Request(API);
-  req.headers = { "x-widget-key": KEY };
   req.timeoutInterval = 15;
   const d = await req.loadJSON();
   if (!d || !d.users) throw new Error("respuesta inválida");
@@ -146,7 +141,7 @@ try {
     widget = new ListWidget();
     widget.backgroundColor = BG;
     text(widget, "Mi Cancha", 14, FG, true);
-    text(widget, KEY ? "Sin conexión o clave inválida" : "Falta guardar la clave en el Keychain", 12, AMBER, false);
+    text(widget, "Sin conexión con la API", 12, AMBER, false);
   }
 }
 if (config.runsInWidget) Script.setWidget(widget);

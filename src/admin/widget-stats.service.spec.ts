@@ -3,7 +3,6 @@ import {
   offsetMinutes,
   startOfLocalDay,
 } from './widget-stats.service.js';
-import { sameKey, validKey } from './widget.controller.js';
 
 describe('widget helpers', () => {
   it('convierte el desfase a minutos', () => {
@@ -27,17 +26,5 @@ describe('widget helpers', () => {
     ).toEqual(['2026-12-12', '2026-12-13', '2026-12-14']);
   });
 
-  it('compara la clave sin aceptar vacías ni distintas', () => {
-    expect(sameKey('abc', 'abc')).toBe(true);
-    expect(sameKey('abd', 'abc')).toBe(false);
-    expect(sameKey('ab', 'abc')).toBe(false);
-    expect(sameKey(undefined, 'abc')).toBe(false);
-  });
 
-  it('acepta cualquiera de las claves configuradas (rotación)', () => {
-    expect(validKey('nueva', 'vieja, nueva')).toBe(true);
-    expect(validKey('vieja', 'vieja,nueva')).toBe(true);
-    expect(validKey('otra', 'vieja,nueva')).toBe(false);
-    expect(validKey('', ',')).toBe(false);
-  });
 });
