@@ -562,10 +562,14 @@ function SubscriptionCard({
                 type="button"
                 className="mt-1 text-xs text-fg-3 underline underline-offset-2 hover:text-fg-2"
               {subscription?.trialEndsAt && (
-                <p className="mt-1 text-sm text-fg-2">
-                  Prueba gratuita de 15 días. Los meses de abajo solo aplican si le asignas un plan de pago.
+                <p className="mt-1 text-sm text-fg-2" data-testid="trial-days">
+                  Prueba gratuita de 15 días ·{' '}
+                  {subscription.trialExpired
+                    ? 'vencida'
+                    : `día ${Math.min(15, Math.max(1, 15 - (subscription.trialDaysLeft ?? 0) + 1))} de 15 (quedan ${subscription.trialDaysLeft ?? 0})`}
                 </p>
               )}
+              {!subscription?.trialEndsAt && (
                 onClick={() => setMode('custom')}
               >
                 Plan personalizado
@@ -581,6 +585,7 @@ function SubscriptionCard({
               value={subscription.plan.courtLimit}
               disabled={busy}
               onChange={(e) => update({ courts: Number(e.target.value) })}
+              )}
             >
               {currentPlan.courtPrices.map((row) => (
                 <option key={row.courts} value={row.courts}>
