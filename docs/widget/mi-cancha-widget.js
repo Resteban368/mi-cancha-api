@@ -1,7 +1,11 @@
 // Mi Cancha — widget de monitoreo (Scriptable, iPhone). Tamaños: mediano y grande.
 // 1) Cambia API y KEY. 2) Añade un widget de Scriptable en la pantalla de inicio y elige este script.
 const API = "https://TU-DOMINIO/api/v1/widget/stats";
-const KEY = "PEGA_AQUI_TU_WIDGET_API_KEY";
+// La clave NO va en el script: se guarda una vez en el Keychain del iPhone.
+// Ejecuta una sola vez, desde Scriptable:  Keychain.set("micancha_widget_key", "TU_CLAVE")
+// y luego borra esa línea. Se lee aquí:
+const KEY = Keychain.contains("micancha_widget_key") ? Keychain.get("micancha_widget_key") : "";
+const CACHE = FileManager.local().joinPath(FileManager.local().documentsDirectory(), "micancha-widget.json");
 
 const BG = new Color("#0b1f17"), FG = Color.white();
 const MUTED = new Color("#8fb3a3"), GREEN = new Color("#4ade80"), AMBER = new Color("#fbbf24");
@@ -10,7 +14,21 @@ async function load() {
   const req = new Request(API);
   req.headers = { "x-widget-key": KEY };
   req.timeoutInterval = 15;
-  return await req.loadJSON();
+  const d = await req.loadJSON();
+  if (!d || !d.users) throw new Error("respuesta inválida");
+  FileManager.local().writeString(CACHE, JSON.stringify(d));
+  return d;
+}
+
+// Último dato bueno guardado, para no dejar el widget vacío si falla la red.
+function lastGood() {
+  const fm = FileManager.local();
+  return fm.fileExists(CACHE) ? JSON.parse(fm.readString(CACHE)) : null;
+}
+
+function ago(iso) {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h`;
 }
 
 function delta(n, label) {
@@ -53,21 +71,22 @@ function chart(parent, values, color, w, h) {
   img.imageSize = new Size(w, h);
 }
 
-function header(w, d) {
+function header(w, d, stale) {
   const h = w.addStack();
   h.centerAlignContent();
   text(h, "⚽ Mi Cancha", 13, FG, true);
   h.addSpacer();
   const t = new Date(d.generatedAt);
-  text(h, t.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }), 10, MUTED, false);
+  text(h, stale ? `⚠️ ${ago(d.generatedAt)}` : t.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }),
+    10, stale ? AMBER : MUTED, false);
 }
 
-function build(d, family) {
+function build(d, family, stale) {
   const w = new ListWidget();
   w.backgroundColor = BG;
   w.setPadding(14, 16, 14, 16);
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
-  header(w, d);
+  header(w, d, stale);
   w.addSpacer(8);
 
   const row = w.addStack();
@@ -115,14 +134,18 @@ function build(d, family) {
 }
 
 let widget;
+const family = config.widgetFamily === "large" ? "large" : "medium";
 try {
-  const d = await load();
-  widget = build(d, config.widgetFamily === "large" ? "large" : "medium");
+  widget = build(await load(), family, false);
 } catch (e) {
-  widget = new ListWidget();
-  widget.backgroundColor = BG;
-  text(widget, "Mi Cancha", 14, FG, true);
-  text(widget, "Sin conexión o clave inválida", 12, AMBER, false);
+  const old = lastGood();
+  if (old) widget = build(old, family, true);
+  else {
+    widget = new ListWidget();
+    widget.backgroundColor = BG;
+    text(widget, "Mi Cancha", 14, FG, true);
+    text(widget, KEY ? "Sin conexión o clave inválida" : "Falta guardar la clave en el Keychain", 12, AMBER, false);
+  }
 }
 if (config.runsInWidget) Script.setWidget(widget);
 else await widget.presentLarge();

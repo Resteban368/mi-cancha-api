@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { UserRole } from '../generated/prisma/enums.js';
+import { ReservationStatus, UserRole } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const WIDGET_SERIES_DAYS = 14;
 const EXPIRING_DAYS = 3;
+const CACHE_MS = 60_000;
 
 export interface WidgetCountsDto {
   total: number;
@@ -22,6 +23,7 @@ export interface WidgetStatsDto {
     expiringSoon: number;
     expiringNames: string[];
   };
+  /** Reservas creadas hoy (no la fecha de juego), sin las canceladas. */
   reservationsToday: number;
   lastBusiness: { name: string; city: string | null; createdAt: string } | null;
   /** Altas por día (hora local), del más antiguo al de hoy. */
@@ -68,7 +70,19 @@ export class WidgetStatsService {
     this.utcOffset = config.getOrThrow<string>('APP_UTC_OFFSET');
   }
 
+  private cache: { at: number; data: WidgetStatsDto } | null = null;
+
+  /** Los conteos se recalculan como mucho una vez por minuto, sin importar cuántos refrescos lleguen. */
   async getStats(now = new Date()): Promise<WidgetStatsDto> {
+    if (this.cache && now.getTime() - this.cache.at < CACHE_MS) {
+      return this.cache.data;
+    }
+    const data = await this.compute(now);
+    this.cache = { at: now.getTime(), data };
+    return data;
+  }
+
+  private async compute(now: Date): Promise<WidgetStatsDto> {
     const today = startOfLocalDay(now, this.utcOffset);
     const week = new Date(today.getTime() - 6 * DAY_MS);
     const days = lastLocalDays(now, this.utcOffset, WIDGET_SERIES_DAYS);
@@ -116,7 +130,12 @@ export class WidgetStatsService {
         take: 3,
         select: { business: { select: { name: true } } },
       }),
-      this.prisma.reservation.count({ where: { createdAt: { gte: today } } }),
+      this.prisma.reservation.count({
+        where: {
+          createdAt: { gte: today },
+          status: { not: ReservationStatus.CANCELLED },
+        },
+      }),
       this.prisma.business.findFirst({
         orderBy: { createdAt: 'desc' },
         select: { name: true, createdAt: true, city: { select: { name: true } } },
