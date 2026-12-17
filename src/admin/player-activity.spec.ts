@@ -13,7 +13,9 @@ import {
 const NOW = new Date('2026-12-17T12:00:00Z');
 const day = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
 
-function reservation(over: Partial<ActivityReservation> & { id: string }): ActivityReservation {
+function reservation(
+  over: Partial<ActivityReservation> & { id: string },
+): ActivityReservation {
   return {
     playerId: 'u1',
     status: ReservationStatus.COMPLETED,
@@ -41,7 +43,14 @@ describe('summarizeActivity', () => {
         id: 'r2',
         payments: [{ id: 'p1', amount: '50000' }] as never,
         sales: [
-          { id: 's1', total: '8000', payments: [{ id: 'p1', amount: '50000' }, { id: 'p2', amount: '8000' }] },
+          {
+            id: 's1',
+            total: '8000',
+            payments: [
+              { id: 'p1', amount: '50000' },
+              { id: 'p2', amount: '8000' },
+            ],
+          },
         ] as never,
       }),
       reservation({
@@ -50,19 +59,47 @@ describe('summarizeActivity', () => {
         business: { name: 'Sede Sur' } as never,
         status: ReservationStatus.CANCELLED,
       }),
-      reservation({ id: 'r4', start: day(2), end: day(2), status: ReservationStatus.CONFIRMED }),
+      reservation({
+        id: 'r4',
+        start: day(2),
+        end: day(2),
+        status: ReservationStatus.CONFIRMED,
+      }),
       // Reserva de una ficha de cliente vinculada, sin playerId.
-      reservation({ id: 'r5', playerId: null, customer: { userId: 'u1' } as never }),
+      reservation({
+        id: 'r5',
+        playerId: null,
+        customer: { userId: 'u1' } as never,
+      }),
     ];
     const cards = [
       { id: 'k1', status: CouponCardStatus.EARNED, customer: { userId: 'u1' } },
-      { id: 'k2', status: CouponCardStatus.REDEEMED, customer: { userId: 'u1' } },
+      {
+        id: 'k2',
+        status: CouponCardStatus.REDEEMED,
+        customer: { userId: 'u1' },
+      },
     ] as unknown as ActivityCouponCard[];
 
-    const a = summarizeActivity([{ id: 'u1', lastLoginAt: day(-1) }], rs, cards, NOW).get('u1')!;
+    const a = summarizeActivity(
+      [{ id: 'u1', lastLoginAt: day(-1) }],
+      rs,
+      cards,
+      NOW,
+    ).get('u1')!;
 
-    expect(a.reservations).toEqual({ total: 5, played: 3, upcoming: 1, cancelled: 1, noShow: 0 });
-    expect(a.favoriteBusiness).toEqual({ id: 'b1', name: 'Sede Norte', reservations: 3 });
+    expect(a.reservations).toEqual({
+      total: 5,
+      played: 3,
+      upcoming: 1,
+      cancelled: 1,
+      noShow: 0,
+    });
+    expect(a.favoriteBusiness).toEqual({
+      id: 'b1',
+      name: 'Sede Norte',
+      reservations: 3,
+    });
     expect(a.favoriteSport).toEqual({ sport: 'FUTBOL', reservations: 3 });
     expect(a.consumptions).toEqual({ sales: 1, total: 8000 });
     expect(a.totalPaid).toBe(58000); // p1 se cuenta una sola vez
@@ -71,7 +108,12 @@ describe('summarizeActivity', () => {
   });
 
   it('un jugador sin reservas queda en ceros', () => {
-    const a = summarizeActivity([{ id: 'u2', lastLoginAt: null }], [], [], NOW).get('u2')!;
+    const a = summarizeActivity(
+      [{ id: 'u2', lastLoginAt: null }],
+      [],
+      [],
+      NOW,
+    ).get('u2')!;
     expect(a.reservations.total).toBe(0);
     expect(a.favoriteBusiness).toBeNull();
     expect(a.lastActivityAt).toBeNull();

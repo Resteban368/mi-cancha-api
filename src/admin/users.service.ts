@@ -39,7 +39,8 @@ export class UsersService {
       query.activity !== undefined ||
       (query.sort !== undefined && query.sort !== 'recent');
     const where: Prisma.UserWhereInput = {
-      role: byActivity ? UserRole.JUGADOR : query.role,
+      role: byActivity || query.origin ? UserRole.JUGADOR : query.role,
+      ...(query.origin && { origin: query.origin }),
       ...(query.banned === undefined
         ? {}
         : { bannedAt: query.banned ? { not: null } : null }),
@@ -63,11 +64,14 @@ export class UsersService {
       }),
       this.prisma.user.count({ where }),
     ]);
-    const activity = await this.activityOf(
-      items.filter((u) => u.role === UserRole.JUGADOR),
-    );
+    const [activity, names] = await Promise.all([
+      this.activityOf(items.filter((u) => u.role === UserRole.JUGADOR)),
+      this.creatorNames(items),
+    ]);
     return {
-      items: items.map((u) => toAdminUserDto(u, activity.get(u.id) ?? null)),
+      items: items.map((u) =>
+        toAdminUserDto(u, activity.get(u.id) ?? null, names),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -87,7 +91,10 @@ export class UsersService {
       include: userInclude,
       orderBy: { createdAt: 'desc' },
     });
-    const activity = await this.activityOf(users);
+    const [activity, names] = await Promise.all([
+      this.activityOf(users),
+      this.creatorNames(users),
+    ]);
     const now = new Date();
     const cutoff = now.getTime() - query.inactiveDays * 86_400_000;
     const keep = users.filter((u) => {
@@ -98,7 +105,9 @@ export class UsersService {
         case 'without_reservations':
           return a.reservations.total === 0;
         case 'with_coupons':
-          return a.coupons.earned + a.coupons.inProgress + a.coupons.redeemed > 0;
+          return (
+            a.coupons.earned + a.coupons.inProgress + a.coupons.redeemed > 0
+          );
         case 'with_consumptions':
           return a.consumptions.sales > 0;
         case 'inactive':
@@ -131,11 +140,30 @@ export class UsersService {
     return {
       items: keep
         .slice(skip, skip + take)
-        .map((u) => toAdminUserDto(u, activity.get(u.id) ?? null)),
+        .map((u) => toAdminUserDto(u, activity.get(u.id) ?? null, names)),
       total: keep.length,
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /** Nombre de los negocios que crearon cuentas de jugador (id → nombre). */
+  private async creatorNames(
+    users: { createdByBusinessId: string | null }[],
+  ): Promise<Map<string, string>> {
+    const ids = [
+      ...new Set(
+        users
+          .map((u) => u.createdByBusinessId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+    const businesses = await this.prisma.business.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    return new Map(businesses.map((b) => [b.id, b.name]));
   }
 
   /** Actividad de varios jugadores con solo dos consultas (reservas y bonos). */
@@ -181,7 +209,7 @@ export class UsersService {
       summarizeActivity([user], reservations, cards, now).get(id) ??
       emptyActivity(user.lastLoginAt);
     return {
-      user: toAdminUserDto(user, activity),
+      user: toAdminUserDto(user, activity, await this.creatorNames([user])),
       activity,
       businesses: businessBreakdown(reservations, now),
       recentReservations: reservations.slice(0, 15).map(toReservationDto),
@@ -204,6 +232,7 @@ export class UsersService {
 function toAdminUserDto(
   u: UserRecord,
   activity: PlayerActivityDto | null,
+  creatorNames: Map<string, string>,
 ): AdminUserDto {
   const authProviders = [
     u.passwordHash && 'password',
@@ -222,6 +251,10 @@ function toAdminUserDto(
     authProviders,
     bannedAt: u.bannedAt,
     bannedReason: u.bannedReason,
+    origin: u.origin,
+    createdByBusinessName: u.createdByBusinessId
+      ? (creatorNames.get(u.createdByBusinessId) ?? null)
+      : null,
     activity,
   };
 }

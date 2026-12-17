@@ -1,7 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import type { Customer, Prisma } from '../generated/prisma/client.js';
-import { UserRole } from '../generated/prisma/enums.js';
+import { UserOrigin, UserRole } from '../generated/prisma/enums.js';
 
 type Db = Pick<Prisma.TransactionClient, 'customer' | 'user'>;
 
@@ -60,6 +60,8 @@ export async function ensurePlayerAccount(
       documentId: customer.documentId,
       passwordHash: await bcrypt.hash(customer.documentId, BCRYPT_ROUNDS),
       mustChangePassword: true,
+      origin: UserOrigin.BUSINESS,
+      createdByBusinessId: customer.businessId,
     },
   });
   return db.customer.update({

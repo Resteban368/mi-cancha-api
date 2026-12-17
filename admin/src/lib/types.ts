@@ -264,6 +264,9 @@ export interface AdminUser {
   createdAt: string;
   businessName: string | null;
   authProviders: string[];
+  /** Cómo nació la cuenta del jugador; null si no es jugador. */
+  origin?: 'SELF' | 'BUSINESS' | null;
+  createdByBusinessName?: string | null;
   /** Solo en jugadores. */
   activity?: PlayerActivity | null;
 }

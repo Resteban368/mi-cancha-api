@@ -22,6 +22,14 @@ enum UserRole {
   JUGADOR
 }
 
+/// Quién creó la cuenta de un jugador.
+enum UserOrigin {
+  /// El jugador se registró por su cuenta (formulario, Google o Apple).
+  SELF
+  /// Un negocio la creó al registrar al cliente (clave inicial = cédula).
+  BUSINESS
+}
+
 enum Sport {
   FUTBOL
   PADEL
@@ -100,46 +108,52 @@ enum PaymentStatus {
 /// Cualquier persona que inicia sesión: super admin, administrador de negocio o jugador (según role).
 /// Los negocios entran con email y contraseña; los jugadores con Google o Apple.
 model User {
-  id                 String    @id @default(uuid())
-  email              String?   @unique
-  passwordHash       String?
+  id                  String      @id @default(uuid())
+  email               String?     @unique
+  passwordHash        String?
   /// La cuenta la creó un negocio al registrar al cliente y su clave inicial es la cédula: debe
   /// cambiarla (y aceptar la política de datos) en su primer ingreso.
-  mustChangePassword Boolean   @default(false)
-  displayName        String
-  phone              String?
-  role               UserRole
-  verified           Boolean   @default(false)
+  mustChangePassword  Boolean     @default(false)
+  displayName         String
+  phone               String?
+  role                UserRole
+  /// Cómo nació la cuenta de un jugador; null en negocios y super admins. En cuentas anteriores
+  /// a este campo se dedujo de los datos (ver la migración user_origin), así que es aproximado.
+  origin              UserOrigin?
+  /// Negocio que creó la cuenta (solo origin = BUSINESS). Sin llave foránea: el dato sobrevive
+  /// si se borra el negocio.
+  createdByBusinessId String?
+  verified            Boolean     @default(false)
   /// Identificador de la cuenta de Google del jugador.
-  googleSub          String?   @unique
+  googleSub           String?     @unique
   /// Identificador de la cuenta de Apple del jugador.
-  appleSub           String?   @unique
+  appleSub            String?     @unique
   /// Cédula del jugador (sin puntos); con el celular sirve para iniciar sesión.
-  documentId         String?   @unique
-  birthDate          DateTime? @db.Date
-  favoriteSport      Sport?
+  documentId          String?     @unique
+  birthDate           DateTime?   @db.Date
+  favoriteSport       Sport?
   /// Aceptación de la política de tratamiento de datos (Ley 1581) y su versión.
-  dataConsentAt      DateTime?
-  dataConsentVersion String?
+  dataConsentAt       DateTime?
+  dataConsentVersion  String?
   /// Previsto para verificar correo y celular con un código (aún no se usa).
-  emailVerifiedAt    DateTime?
-  phoneVerifiedAt    DateTime?
+  emailVerifiedAt     DateTime?
+  phoneVerifiedAt     DateTime?
   /// Cuándo el super admin bloqueó la cuenta; null = activa. Una cuenta bloqueada no puede
   /// iniciar sesión ni usar la API (sus tokens dejan de valer).
-  bannedAt           DateTime?
+  bannedAt            DateTime?
   /// Motivo que escribió el super admin al bloquearla.
-  bannedReason       String?
+  bannedReason        String?
   /// Super admin que la bloqueó (sin llave foránea: el dato sobrevive si se borra esa cuenta).
-  bannedById         String?
+  bannedById          String?
   /// Último inicio o renovación de sesión; sirve para detectar negocios sin actividad.
-  lastLoginAt        DateTime?
+  lastLoginAt         DateTime?
   /// MFA (D16, solo SUPER_ADMIN): true una vez confirmado el primer código; false mientras
   /// hay un secreto pendiente de /auth/mfa/setup sin confirmar.
-  mfaEnabled         Boolean   @default(false)
+  mfaEnabled          Boolean     @default(false)
   /// Secreto TOTP cifrado (AES-256-GCM con MFA_ENCRYPTION_KEY); nunca en texto plano en la BD.
-  mfaSecretEnc       String?   @map("mfa_secret_enc")
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  mfaSecretEnc        String?     @map("mfa_secret_enc")
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
 
   business              Business?
   pushSubscriptions     PushSubscription[]

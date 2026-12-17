@@ -81,6 +81,11 @@ export function PlayerActivityDialog({
               value={a.lastReservationAt ? formatDate(a.lastReservationAt) : '—'}
             />
             <Stat label="Alta" value={formatDate(d.user.createdAt)} />
+            <Stat
+              label="Origen"
+              value={d.user.origin === 'BUSINESS' ? 'Lo registró un negocio' : d.user.origin === 'SELF' ? 'Se registró solo' : '—'}
+              hint={d.user.createdByBusinessName ?? undefined}
+            />
           </section>
 
           <section>

@@ -11,7 +11,7 @@ import type { AuthPayload } from '../common/auth/auth-payload.js';
 import { assertNotBanned } from '../common/auth/banned-users.service.js';
 import { RefreshTokenService } from '../common/auth/refresh-token.service.js';
 import type { Prisma, User } from '../generated/prisma/client.js';
-import { UserRole } from '../generated/prisma/enums.js';
+import { UserOrigin, UserRole } from '../generated/prisma/enums.js';
 import { requireCity } from '../catalogs/dto/location.dto.js';
 import { createTrialSubscription } from '../common/trial.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -246,6 +246,7 @@ export class AuthService {
       email: verifiedEmail,
       displayName: identity.name ?? verifiedEmail?.split('@')[0] ?? 'Jugador',
       role: UserRole.JUGADOR,
+      origin: UserOrigin.SELF,
       verified: Boolean(verifiedEmail),
     };
     return this.prisma.user.create({ data });

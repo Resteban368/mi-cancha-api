@@ -38,6 +38,7 @@ import {
   ReservationSource,
   ReservationStatus,
   Sport,
+  UserOrigin,
   UserRole,
 } from '../../generated/prisma/enums.js';
 
@@ -483,6 +484,12 @@ export class UsersQueryDto extends PageQueryDto {
   @IsIn(PLAYER_ACTIVITY_FILTERS)
   activity?: PlayerActivityFilter;
 
+  /** Solo jugadores creados por ellos mismos (SELF) o por un negocio (BUSINESS); fuerza role=JUGADOR. */
+  @ApiProperty({ enum: UserOrigin, required: false })
+  @IsOptional()
+  @IsEnum(UserOrigin)
+  origin?: UserOrigin;
+
   /** Días sin ingresar ni reservar para el filtro `inactive` (30 por defecto). */
   @IsOptional()
   @Type(() => Number)
@@ -555,6 +562,11 @@ export class AdminUserDto {
   /** Cuándo se bloqueó la cuenta; null si está activa. */
   bannedAt: Date | null;
   bannedReason: string | null;
+  /** Quién creó la cuenta del jugador; null en negocios, super admins o sin dato. */
+  @ApiProperty({ enum: UserOrigin, nullable: true })
+  origin: UserOrigin | null;
+  /** Negocio que la creó (origin = BUSINESS), si aún existe. */
+  createdByBusinessName: string | null;
   /** Actividad del jugador; null en negocios y super admins. */
   @ApiProperty({ type: () => PlayerActivityDto, nullable: true })
   activity: PlayerActivityDto | null;

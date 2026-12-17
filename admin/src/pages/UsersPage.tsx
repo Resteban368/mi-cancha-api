@@ -62,6 +62,7 @@ export function UsersPage() {
   const [search, setSearch] = useState('');
   const [activity, setActivity] = useState('');
   const [sort, setSort] = useState('');
+  const [origin, setOrigin] = useState('');
   const [detailId, setDetailId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [toBan, setToBan] = useState<BanTarget | null>(null);
@@ -76,6 +77,7 @@ export function UsersPage() {
   if (debouncedSearch) query.set('search', debouncedSearch);
   if (activity) query.set('activity', activity);
   if (sort) query.set('sort', sort);
+  if (origin) query.set('origin', origin);
   const users = useApi<Page<AdminUser & BanFields>>(`/admin/users?${query}`);
 
   // Solo se pueden eliminar jugadores; la selección vale para la página que se está viendo.
@@ -161,6 +163,19 @@ export function UsersPage() {
           </Select>
           <Select
             className="max-w-44"
+            aria-label="Origen de la cuenta"
+            value={origin}
+            onChange={(e) => {
+              setOrigin(e.target.value);
+              changePage(1);
+            }}
+          >
+            <option value="">Cualquier origen</option>
+            <option value="SELF">Se registró solo</option>
+            <option value="BUSINESS">Lo registró un negocio</option>
+          </Select>
+          <Select
+            className="max-w-44"
             aria-label="Ordenar"
             value={sort}
             onChange={(e) => {
@@ -174,9 +189,9 @@ export function UsersPage() {
               </option>
             ))}
           </Select>
-          {(activity || (sort && sort !== '')) && (
+          {(activity || sort || origin) && (
             <p className="w-full text-xs text-fg-3">
-              Los filtros y el orden por actividad muestran solo jugadores.
+              Los filtros de actividad, origen y el orden muestran solo jugadores.
             </p>
           )}
         </div>
@@ -234,6 +249,7 @@ export function UsersPage() {
                     <Th>Bonos y consumos</Th>
                     <Th>Sede favorita</Th>
                     <Th>Última actividad</Th>
+                    <Th>Origen</Th>
                     <Th>Acceso</Th>
                     <Th>Estado</Th>
                     <Th>Alta</Th>
@@ -279,6 +295,18 @@ export function UsersPage() {
                       </Td>
                       <Td className="text-fg-2">{user.businessName ?? '—'}</Td>
                       <ActivityCells user={user} />
+                      <Td className="text-fg-2">
+                        {user.origin === 'SELF' && 'Se registró solo'}
+                        {user.origin === 'BUSINESS' && (
+                          <>
+                            <p>Lo registró un negocio</p>
+                            {user.createdByBusinessName && (
+                              <p className="text-xs text-fg-3">{user.createdByBusinessName}</p>
+                            )}
+                          </>
+                        )}
+                        {!user.origin && '—'}
+                      </Td>
                       <Td className="text-fg-2">
                         {user.authProviders.length
                           ? user.authProviders.map((p) => PROVIDER_LABELS[p] ?? p).join(', ')

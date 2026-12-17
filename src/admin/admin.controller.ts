@@ -536,7 +536,9 @@ export class AdminController {
     summary:
       'Actividad de un jugador: reservas, consumos, bonos, sedes y favoritos',
   })
-  playerActivity(@Param('id', ParseUUIDPipe) id: string): Promise<PlayerDetailDto> {
+  playerActivity(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PlayerDetailDto> {
     return this.usersService.playerDetail(id);
   }
 

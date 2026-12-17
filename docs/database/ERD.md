@@ -15,6 +15,10 @@ cambiarla (y aceptar la política de datos) en su primer ingreso."
     String displayName
     String phone "opcional"
     UserRole role
+    UserOrigin origin "opcional · Cómo nació la cuenta de un jugador; null en negocios y super admins. En cuentas anteriores
+a este campo se dedujo de los datos (ver la migración user_origin), así que es aproximado."
+    String createdByBusinessId "opcional · Negocio que creó la cuenta (solo origin = BUSINESS). Sin llave foránea: el dato sobrevive
+si se borra el negocio."
     Boolean verified
     String googleSub UK "opcional · Identificador de la cuenta de Google del jugador."
     String appleSub UK "opcional · Identificador de la cuenta de Apple del jugador."
@@ -1191,6 +1195,7 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 | Enum | Valores |
 |---|---|
 | `UserRole` | `SUPER_ADMIN`, `ADMIN_NEGOCIO`, `JUGADOR` |
+| `UserOrigin` | `SELF`, `BUSINESS` |
 | `Sport` | `FUTBOL`, `PADEL`, `BALONCESTO`, `VOLEIBOL` |
 | `DayOfWeek` | `MONDAY`, `TUESDAY`, `WEDNESDAY`, `THURSDAY`, `FRIDAY`, `SATURDAY`, `SUNDAY` |
 | `CourtPhotoSlot` | `MAIN`, `SURFACE`, `LIGHTING`, `EXTRA_1`, `EXTRA_2` |

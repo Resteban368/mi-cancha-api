@@ -15,7 +15,7 @@ import {
   normalizePhone,
 } from '../customers/customers.service.js';
 import type { User } from '../generated/prisma/client.js';
-import { UserRole } from '../generated/prisma/enums.js';
+import { UserOrigin, UserRole } from '../generated/prisma/enums.js';
 import { WRONG_CODE } from '../otp/otp.controller.js';
 import { OTP_SENT_MESSAGE, OtpService, otpPhone } from '../otp/otp.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -71,6 +71,7 @@ export class PlayerAuthService {
         dataConsentAt: new Date(),
         dataConsentVersion: DATA_POLICY_VERSION,
         phoneVerifiedAt: new Date(),
+        origin: UserOrigin.SELF,
       },
     });
     return this.session(user);

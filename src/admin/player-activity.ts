@@ -70,8 +70,12 @@ export type ActivityCouponCard = Prisma.CouponCardGetPayload<{
 }>;
 
 /** Dónde buscar las reservas y bonos de un conjunto de jugadores. */
-export function reservationsOfPlayers(ids: string[]): Prisma.ReservationWhereInput {
-  return { OR: [{ playerId: { in: ids } }, { customer: { userId: { in: ids } } }] };
+export function reservationsOfPlayers(
+  ids: string[],
+): Prisma.ReservationWhereInput {
+  return {
+    OR: [{ playerId: { in: ids } }, { customer: { userId: { in: ids } } }],
+  };
 }
 
 export function cardsOfPlayers(ids: string[]): Prisma.CouponCardWhereInput {
@@ -119,7 +123,8 @@ function mostFrequent<T>(
 function paidOf(r: ActivityReservation): number {
   const seen = new Map<string, number>();
   for (const p of r.payments) seen.set(p.id, num(p.amount));
-  for (const s of r.sales) for (const p of s.payments) seen.set(p.id, num(p.amount));
+  for (const s of r.sales)
+    for (const p of s.payments) seen.set(p.id, num(p.amount));
   let total = 0;
   for (const v of seen.values()) total += v;
   return total;
@@ -180,7 +185,8 @@ export function summarizeActivity(
       total: mine.length,
       played: played.length,
       upcoming: valid.filter((r) => r.end > now).length,
-      cancelled: mine.filter((r) => r.status === ReservationStatus.CANCELLED).length,
+      cancelled: mine.filter((r) => r.status === ReservationStatus.CANCELLED)
+        .length,
       noShow: mine.filter((r) => r.status === ReservationStatus.NO_SHOW).length,
     };
 
@@ -202,13 +208,17 @@ export function summarizeActivity(
     // Consumos: ventas activas cargadas a sus reservas (sin las canceladas).
     for (const r of valid) {
       out.consumptions.sales += r.sales.length;
-      out.consumptions.total += r.sales.reduce((acc, s) => acc + num(s.total), 0);
+      out.consumptions.total += r.sales.reduce(
+        (acc, s) => acc + num(s.total),
+        0,
+      );
     }
     out.totalPaid = mine.reduce((acc, r) => acc + paidOf(r), 0);
 
     for (const c of cardsByUser.get(u.id) ?? []) {
       if (c.status === CouponCardStatus.EARNED) out.coupons.earned += 1;
-      else if (c.status === CouponCardStatus.REDEEMED) out.coupons.redeemed += 1;
+      else if (c.status === CouponCardStatus.REDEEMED)
+        out.coupons.redeemed += 1;
       else out.coupons.inProgress += 1;
     }
 
@@ -248,15 +258,13 @@ export function businessBreakdown(
 ): PlayerBusinessStatDto[] {
   const map = new Map<string, PlayerBusinessStatDto>();
   for (const r of reservations) {
-    const row =
-      map.get(r.businessId) ??
-      {
-        id: r.businessId,
-        name: r.business.name,
-        reservations: 0,
-        played: 0,
-        paid: 0,
-      };
+    const row = map.get(r.businessId) ?? {
+      id: r.businessId,
+      name: r.business.name,
+      reservations: 0,
+      played: 0,
+      paid: 0,
+    };
     row.reservations += 1;
     if (isPlayed(r, now)) row.played += 1;
     row.paid += paidOf(r);
