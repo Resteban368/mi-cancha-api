@@ -92,6 +92,7 @@ import {
   UpdateModulesDto,
   UpdateSubscriptionDto,
   UserPageDto,
+  PlayerDetailDto,
   UsersQueryDto,
 } from './dto/admin.dto.js';
 import { PlansService } from './plans.service.js';
@@ -528,6 +529,15 @@ export class AdminController {
   @ApiOperation({ summary: 'Listado de usuarios' })
   findUsers(@Query() query: UsersQueryDto): Promise<UserPageDto> {
     return this.usersService.findAll(query);
+  }
+
+  @Get('users/:id/activity')
+  @ApiOperation({
+    summary:
+      'Actividad de un jugador: reservas, consumos, bonos, sedes y favoritos',
+  })
+  playerActivity(@Param('id', ParseUUIDPipe) id: string): Promise<PlayerDetailDto> {
+    return this.usersService.playerDetail(id);
   }
 
   @Post('users/delete')

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DeletePlayersDialog } from '../components/DeletePlayersDialog';
+import { PlayerActivityDialog } from '../components/PlayerActivityDialog';
 import { BanUserDialog, UnbanUserDialog, type BanTarget } from '../components/BanDialogs';
 import { SearchIcon, TrashIcon } from '../components/icons';
 import {
@@ -17,7 +18,7 @@ import {
   Td,
   Th,
 } from '../components/ui';
-import { formatDate, PROVIDER_LABELS, ROLE_LABELS } from '../lib/format';
+import { formatCop, formatDate, PROVIDER_LABELS, ROLE_LABELS } from '../lib/format';
 import type { BanFields } from '../lib/security-types';
 import type { AdminUser, Page, UserRole } from '../lib/types';
 import { useApi, useDebounced } from '../lib/useApi';
@@ -30,10 +31,38 @@ const FILTERS: { value: UserRole | ''; label: string }[] = [
   { value: 'SUPER_ADMIN', label: 'Super admin' },
 ];
 
+const ACTIVITY_FILTERS = [
+  { value: '', label: 'Cualquier actividad' },
+  { value: 'with_reservations', label: 'Con reservas' },
+  { value: 'without_reservations', label: 'Sin reservas' },
+  { value: 'with_coupons', label: 'Con bonos' },
+  { value: 'with_consumptions', label: 'Con consumos' },
+  { value: 'inactive', label: 'Inactivos (30 días)' },
+];
+const SORTS = [
+  { value: '', label: 'Más recientes' },
+  { value: 'reservations', label: 'Más reservas' },
+  { value: 'paid', label: 'Mayor gasto' },
+  { value: 'last_activity', label: 'Actividad reciente' },
+];
+
+/** "hoy", "hace 3 días", "hace 2 meses"… */
+function ago(iso: string | null): string {
+  if (!iso) return 'Nunca';
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  if (days < 1) return 'Hoy';
+  if (days < 31) return `Hace ${days} d`;
+  if (days < 365) return `Hace ${Math.floor(days / 30)} m`;
+  return `Hace ${Math.floor(days / 365)} a`;
+}
+
 export function UsersPage() {
   const [role, setRole] = useState<UserRole | ''>('');
   const [status, setStatus] = useState<'' | 'banned' | 'active'>('');
   const [search, setSearch] = useState('');
+  const [activity, setActivity] = useState('');
+  const [sort, setSort] = useState('');
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [toBan, setToBan] = useState<BanTarget | null>(null);
   const [toUnban, setToUnban] = useState<BanTarget | null>(null);
@@ -45,6 +74,8 @@ export function UsersPage() {
   if (role) query.set('role', role);
   if (status) query.set('banned', String(status === 'banned'));
   if (debouncedSearch) query.set('search', debouncedSearch);
+  if (activity) query.set('activity', activity);
+  if (sort) query.set('sort', sort);
   const users = useApi<Page<AdminUser & BanFields>>(`/admin/users?${query}`);
 
   // Solo se pueden eliminar jugadores; la selección vale para la página que se está viendo.
@@ -113,6 +144,41 @@ export function UsersPage() {
             <option value="active">Activas</option>
             <option value="banned">Bloqueadas</option>
           </Select>
+          <Select
+            className="max-w-48"
+            aria-label="Actividad del jugador"
+            value={activity}
+            onChange={(e) => {
+              setActivity(e.target.value);
+              changePage(1);
+            }}
+          >
+            {ACTIVITY_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </Select>
+          <Select
+            className="max-w-44"
+            aria-label="Ordenar"
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value);
+              changePage(1);
+            }}
+          >
+            {SORTS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </Select>
+          {(activity || (sort && sort !== '')) && (
+            <p className="w-full text-xs text-fg-3">
+              Los filtros y el orden por actividad muestran solo jugadores.
+            </p>
+          )}
         </div>
 
         {users.error && (
@@ -164,6 +230,10 @@ export function UsersPage() {
                     <Th>Contacto</Th>
                     <Th>Rol</Th>
                     <Th>Negocio</Th>
+                    <Th>Reservas</Th>
+                    <Th>Bonos y consumos</Th>
+                    <Th>Sede favorita</Th>
+                    <Th>Última actividad</Th>
                     <Th>Acceso</Th>
                     <Th>Estado</Th>
                     <Th>Alta</Th>
@@ -185,7 +255,17 @@ export function UsersPage() {
                         )}
                       </Td>
                       <Td>
-                        <p className="font-medium">{user.displayName}</p>
+                        {user.role === 'JUGADOR' ? (
+                          <button
+                            type="button"
+                            onClick={() => setDetailId(user.id)}
+                            className="text-left font-medium text-accent hover:underline"
+                          >
+                            {user.displayName}
+                          </button>
+                        ) : (
+                          <p className="font-medium">{user.displayName}</p>
+                        )}
                         {user.verified && <p className="text-xs text-fg-3">Verificado</p>}
                       </Td>
                       <Td>
@@ -198,6 +278,7 @@ export function UsersPage() {
                         </Badge>
                       </Td>
                       <Td className="text-fg-2">{user.businessName ?? '—'}</Td>
+                      <ActivityCells user={user} />
                       <Td className="text-fg-2">
                         {user.authProviders.length
                           ? user.authProviders.map((p) => PROVIDER_LABELS[p] ?? p).join(', ')
@@ -250,8 +331,69 @@ export function UsersPage() {
           users.reload();
         }}
       />
+      <PlayerActivityDialog playerId={detailId} onClose={() => setDetailId(null)} />
       <BanUserDialog user={toBan} onClose={() => setToBan(null)} onDone={users.reload} />
       <UnbanUserDialog user={toUnban} onClose={() => setToUnban(null)} onDone={users.reload} />
+    </>
+  );
+}
+
+/** Reservas, bonos, consumos, sede favorita y última actividad; vacío en negocios y admins. */
+function ActivityCells({ user }: { user: AdminUser }) {
+  const a = user.activity;
+  if (!a)
+    return (
+      <>
+        <Td className="text-fg-3">—</Td>
+        <Td className="text-fg-3">—</Td>
+        <Td className="text-fg-3">—</Td>
+        <Td className="text-fg-3">—</Td>
+      </>
+    );
+  const coupons = a.coupons.earned + a.coupons.inProgress + a.coupons.redeemed;
+  return (
+    <>
+      <Td>
+        <p className="tabular-nums">{a.reservations.total}</p>
+        {a.reservations.total > 0 && (
+          <p className="whitespace-nowrap text-xs text-fg-3">
+            {a.reservations.played} jugadas
+            {a.reservations.cancelled > 0 && ` · ${a.reservations.cancelled} canc.`}
+          </p>
+        )}
+      </Td>
+      <Td>
+        <p className="whitespace-nowrap">
+          {coupons === 0 ? (
+            <span className="text-fg-3">Sin bonos</span>
+          ) : a.coupons.earned > 0 ? (
+            <Badge tone="success">
+              {a.coupons.earned} {a.coupons.earned === 1 ? 'bono disponible' : 'bonos disponibles'}
+            </Badge>
+          ) : (
+            `${coupons} ${coupons === 1 ? 'tarjeta' : 'tarjetas'}`
+          )}
+        </p>
+        <p className="whitespace-nowrap text-xs text-fg-3">
+          {a.consumptions.sales > 0
+            ? `${a.consumptions.sales} consumos · ${formatCop(a.consumptions.total)}`
+            : 'Sin consumos'}
+        </p>
+      </Td>
+      <Td className="text-fg-2">
+        {a.favoriteBusiness ? (
+          <>
+            <p>{a.favoriteBusiness.name}</p>
+            <p className="text-xs text-fg-3">{a.favoriteBusiness.reservations} reservas</p>
+          </>
+        ) : (
+          '—'
+        )}
+      </Td>
+      <Td className="whitespace-nowrap text-fg-2">
+        <p>{ago(a.lastActivityAt)}</p>
+        <p className="text-xs text-fg-3">{a.totalPaid > 0 ? `Pagó ${formatCop(a.totalPaid)}` : 'Sin pagos'}</p>
+      </Td>
     </>
   );
 }

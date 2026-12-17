@@ -264,6 +264,49 @@ export interface AdminUser {
   createdAt: string;
   businessName: string | null;
   authProviders: string[];
+  /** Solo en jugadores. */
+  activity?: PlayerActivity | null;
+}
+
+export interface PlayerActivity {
+  reservations: { total: number; played: number; upcoming: number; cancelled: number; noShow: number };
+  lastReservationAt: string | null;
+  lastLoginAt: string | null;
+  lastActivityAt: string | null;
+  consumptions: { sales: number; total: number };
+  coupons: { inProgress: number; earned: number; redeemed: number };
+  totalPaid: number;
+  favoriteBusiness: { id: string; name: string; reservations: number } | null;
+  favoriteCourt: { id: string; name: string; businessName: string; reservations: number } | null;
+  favoriteSport: { sport: string; reservations: number } | null;
+}
+
+export interface PlayerDetail {
+  user: AdminUser;
+  activity: PlayerActivity;
+  businesses: { id: string; name: string; reservations: number; played: number; paid: number }[];
+  recentReservations: {
+    id: string;
+    start: string;
+    end: string;
+    status: string;
+    source: 'BUSINESS' | 'WEB';
+    businessName: string;
+    courtName: string;
+    sport: string;
+    totalPrice: number;
+    consumptionsTotal: number;
+  }[];
+  coupons: {
+    id: string;
+    couponName: string;
+    businessName: string;
+    status: 'IN_PROGRESS' | 'EARNED' | 'REDEEMED';
+    cycle: number;
+    stamps: number;
+    required: number;
+    rewardDescription: string;
+  }[];
 }
 
 export interface PlanBenefit {

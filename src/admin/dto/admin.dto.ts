@@ -32,8 +32,10 @@ import { IsBusinessName, NoMarkup } from '../../common/dto/business-name.js';
 import { PageQueryDto } from '../../common/dto/page.dto.js';
 import { IsStrongPassword } from '../../common/dto/password-policy.js';
 import {
+  CouponCardStatus,
   PaymentConcept,
   PaymentStatus,
+  ReservationSource,
   ReservationStatus,
   Sport,
   UserRole,
@@ -444,6 +446,23 @@ export class ClientDetailDto {
 
 // ---------- Usuarios ----------
 
+export const PLAYER_ACTIVITY_FILTERS = [
+  'with_reservations',
+  'without_reservations',
+  'with_coupons',
+  'with_consumptions',
+  'inactive',
+] as const;
+export type PlayerActivityFilter = (typeof PLAYER_ACTIVITY_FILTERS)[number];
+
+export const PLAYER_SORTS = [
+  'recent',
+  'reservations',
+  'paid',
+  'last_activity',
+] as const;
+export type PlayerSort = (typeof PLAYER_SORTS)[number];
+
 export class UsersQueryDto extends PageQueryDto {
   @ApiProperty({ enum: UserRole, required: false })
   @IsOptional()
@@ -457,6 +476,26 @@ export class UsersQueryDto extends PageQueryDto {
   )
   @IsBoolean()
   banned?: boolean;
+
+  /** Filtra jugadores por su actividad (fuerza role=JUGADOR). */
+  @ApiProperty({ enum: PLAYER_ACTIVITY_FILTERS, required: false })
+  @IsOptional()
+  @IsIn(PLAYER_ACTIVITY_FILTERS)
+  activity?: PlayerActivityFilter;
+
+  /** Días sin ingresar ni reservar para el filtro `inactive` (30 por defecto). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(730)
+  inactiveDays: number = 30;
+
+  /** Orden del listado; cualquiera distinto de `recent` fuerza role=JUGADOR. */
+  @ApiProperty({ enum: PLAYER_SORTS, required: false })
+  @IsOptional()
+  @IsIn(PLAYER_SORTS)
+  sort?: PlayerSort;
 }
 
 export class WipeClientDataDto {
@@ -516,6 +555,106 @@ export class AdminUserDto {
   /** Cuándo se bloqueó la cuenta; null si está activa. */
   bannedAt: Date | null;
   bannedReason: string | null;
+  /** Actividad del jugador; null en negocios y super admins. */
+  @ApiProperty({ type: () => PlayerActivityDto, nullable: true })
+  activity: PlayerActivityDto | null;
+}
+
+export class PlayerReservationCountsDto {
+  total: number;
+  /** Completadas, o confirmadas cuyo turno ya terminó. */
+  played: number;
+  /** Confirmadas que aún no terminan. */
+  upcoming: number;
+  cancelled: number;
+  noShow: number;
+}
+
+export class PlayerFavoriteBusinessDto {
+  id: string;
+  name: string;
+  reservations: number;
+}
+
+export class PlayerFavoriteCourtDto {
+  id: string;
+  name: string;
+  businessName: string;
+  reservations: number;
+}
+
+export class PlayerFavoriteSportDto {
+  @ApiProperty({ enum: Sport })
+  sport: Sport;
+  reservations: number;
+}
+
+export class PlayerActivityDto {
+  reservations: PlayerReservationCountsDto;
+  /** Inicio de la última reserva ya empezada y no cancelada. */
+  lastReservationAt: Date | null;
+  lastLoginAt: Date | null;
+  /** Lo más reciente entre el último ingreso y la última reserva creada. */
+  lastActivityAt: Date | null;
+  /** Ventas (bebidas, snacks…) cargadas a sus reservas. */
+  consumptions: { sales: number; total: number };
+  /** Tarjetas de bono: en curso, ganadas sin usar y redimidas. */
+  coupons: { inProgress: number; earned: number; redeemed: number };
+  /** Pagos aprobados de sus reservas y consumos. */
+  totalPaid: number;
+  @ApiProperty({ type: PlayerFavoriteBusinessDto, nullable: true })
+  favoriteBusiness: PlayerFavoriteBusinessDto | null;
+  @ApiProperty({ type: PlayerFavoriteCourtDto, nullable: true })
+  favoriteCourt: PlayerFavoriteCourtDto | null;
+  @ApiProperty({ type: PlayerFavoriteSportDto, nullable: true })
+  favoriteSport: PlayerFavoriteSportDto | null;
+}
+
+export class PlayerBusinessStatDto {
+  id: string;
+  name: string;
+  reservations: number;
+  played: number;
+  paid: number;
+}
+
+export class PlayerReservationDto {
+  id: string;
+  start: Date;
+  end: Date;
+  @ApiProperty({ enum: ReservationStatus })
+  status: ReservationStatus;
+  @ApiProperty({ enum: ReservationSource })
+  source: ReservationSource;
+  businessName: string;
+  courtName: string;
+  @ApiProperty({ enum: Sport })
+  sport: Sport;
+  totalPrice: number;
+  consumptionsTotal: number;
+}
+
+export class PlayerCouponDto {
+  id: string;
+  couponName: string;
+  businessName: string;
+  @ApiProperty({ enum: CouponCardStatus })
+  status: CouponCardStatus;
+  cycle: number;
+  /** Reservas sumadas a esta tarjeta. */
+  stamps: number;
+  required: number;
+  rewardDescription: string;
+}
+
+export class PlayerDetailDto {
+  user: AdminUserDto;
+  activity: PlayerActivityDto;
+  /** Sedes donde ha reservado, de la más frecuente a la menos. */
+  businesses: PlayerBusinessStatDto[];
+  /** Sus últimas 15 reservas. */
+  recentReservations: PlayerReservationDto[];
+  coupons: PlayerCouponDto[];
 }
 
 export class UserPageDto {
