@@ -182,6 +182,12 @@ export const RESERVATION_STATUS: Record<string, { label: string; tone: 'neutral'
   CANCELLED: { label: 'Cancelada', tone: 'danger' },
 };
 
+/** Quién hizo la reserva: el negocio (o el super admin) o el jugador desde el link de reservas. */
+export const RESERVATION_SOURCE: Record<string, { label: string; tone: 'neutral' | 'success' | 'danger' | 'warn' }> = {
+  BUSINESS: { label: 'Negocio', tone: 'neutral' },
+  WEB: { label: 'Jugador', tone: 'success' },
+};
+
 export const PAYMENT_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'danger' | 'warn' }> = {
   PENDING: { label: 'Pendiente', tone: 'warn' },
   APPROVED: { label: 'Aprobado', tone: 'success' },

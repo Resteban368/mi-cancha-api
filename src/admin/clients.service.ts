@@ -301,6 +301,7 @@ export class ClientsService {
         totalPrice: Number(r.totalPrice),
         currency: r.court.currency,
         status: r.status,
+        source: r.source,
         cancellationReason: r.cancellationReason,
       })),
       recentPayments: payments.map((p) => ({

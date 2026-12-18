@@ -1,4 +1,4 @@
-import { formatCop, formatDate, formatDateTime, RESERVATION_STATUS, SPORT_LABELS } from '../lib/format';
+import { formatCop, formatDate, formatDateTime, RESERVATION_SOURCE, RESERVATION_STATUS, SPORT_LABELS } from '../lib/format';
 import type { PlayerDetail } from '../lib/types';
 import { useApi } from '../lib/useApi';
 import { Badge, Button, ErrorBanner, Modal, Skeleton, Table, Td, Th } from './ui';
@@ -180,6 +180,7 @@ export function PlayerActivityDialog({
                   <tr>
                     <Th>Fecha</Th>
                     <Th>Sede / cancha</Th>
+                    <Th>Hecha por</Th>
                     <Th>Estado</Th>
                     <Th align="right">Valor</Th>
                     <Th align="right">Consumos</Th>
@@ -194,6 +195,11 @@ export function PlayerActivityDialog({
                         <p className="text-xs text-fg-3">
                           {r.courtName} · {SPORT_LABELS[r.sport] ?? r.sport}
                         </p>
+                      </Td>
+                      <Td>
+                        <Badge tone={RESERVATION_SOURCE[r.source]?.tone ?? 'neutral'}>
+                          {RESERVATION_SOURCE[r.source]?.label ?? r.source}
+                        </Badge>
                       </Td>
                       <Td>
                         <Badge tone={RESERVATION_STATUS[r.status]?.tone ?? 'neutral'}>

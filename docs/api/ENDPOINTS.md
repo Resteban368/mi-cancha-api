@@ -5890,6 +5890,7 @@ Imagen de un cupón (pública)
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
 | `status` | `CONFIRMED` \| `COMPLETED` \| `NO_SHOW` \| `CANCELLED` | sí |  |
+| `source` | `BUSINESS` \| `WEB` | sí | BUSINESS (la hizo el negocio o el super admin) o WEB (la hizo el jugador). |
 | `id` | string | sí |  |
 | `start` | string (date-time) | sí |  |
 | `end` | string (date-time) | sí |  |

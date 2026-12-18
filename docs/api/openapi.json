@@ -19608,6 +19608,14 @@
             ],
             "type": "string"
           },
+          "source": {
+            "description": "BUSINESS (la hizo el negocio o el super admin) o WEB (la hizo el jugador).",
+            "enum": [
+              "BUSINESS",
+              "WEB"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -19638,6 +19646,7 @@
         },
         "required": [
           "status",
+          "source",
           "id",
           "start",
           "end",

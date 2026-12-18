@@ -398,6 +398,9 @@ export class ClientReservationDto {
   currency: string;
   @ApiProperty({ enum: ReservationStatus })
   status: ReservationStatus;
+  /** BUSINESS (la hizo el negocio o el super admin) o WEB (la hizo el jugador). */
+  @ApiProperty({ enum: ReservationSource })
+  source: ReservationSource;
   cancellationReason: string | null;
 }
 

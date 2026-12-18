@@ -241,6 +241,7 @@ export interface ClientDetail {
     totalPrice: number;
     currency: string;
     status: ReservationStatus;
+    source: 'BUSINESS' | 'WEB';
     cancellationReason: string | null;
   }[];
   recentPayments: {

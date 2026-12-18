@@ -577,6 +577,7 @@ describe('ClientsService', () => {
           customerName: 'Camilo',
           totalPrice: 90_000,
           status: 'CONFIRMED',
+          source: 'WEB',
         },
       ]);
       prisma.payment.findMany.mockResolvedValue([
@@ -605,6 +606,8 @@ describe('ClientsService', () => {
         pendingPayments: 1,
       });
       expect(detail.recentReservations[0].courtName).toBe('Cancha 1');
+      // Quién la hizo: el jugador (WEB) o el negocio (BUSINESS).
+      expect(detail.recentReservations[0].source).toBe('WEB');
       expect(detail.recentPayments[0].method).toBe('Nequi');
       expect(detail.courts[0]).toMatchObject({
         basePricePerHour: 90_000,

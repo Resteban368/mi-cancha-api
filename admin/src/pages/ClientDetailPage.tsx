@@ -37,6 +37,7 @@ import {
   formatTime,
   PAYMENT_CONCEPT_LABELS,
   PAYMENT_STATUS,
+  RESERVATION_SOURCE,
   RESERVATION_STATUS,
 } from '../lib/format';
 import { useToast } from '../lib/toast';
@@ -263,6 +264,7 @@ function ClientDetailView({
                 <tr>
                   <Th>Fecha</Th>
                   <Th>Cliente</Th>
+                  <Th>Hecha por</Th>
                   <Th align="right">Valor</Th>
                   <Th>Estado</Th>
                   <Th>
@@ -273,6 +275,7 @@ function ClientDetailView({
               <tbody>
                 {data.recentReservations.map((r) => {
                   const status = RESERVATION_STATUS[r.status];
+                  const source = RESERVATION_SOURCE[r.source];
                   return (
                     <tr key={r.id}>
                       <Td className="whitespace-nowrap">
@@ -282,6 +285,9 @@ function ClientDetailView({
                         </p>
                       </Td>
                       <Td>{r.customerName}</Td>
+                      <Td>
+                        <Badge tone={source?.tone}>{source?.label ?? r.source}</Badge>
+                      </Td>
                       <Td align="right" className="tabular">
                         {formatMoney(r.totalPrice, r.currency)}
                       </Td>
