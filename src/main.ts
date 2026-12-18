@@ -1,9 +1,18 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import helmet from 'helmet';
+import helmetImport from 'helmet';
 import { AppModule } from './app.module.js';
 import { API_PREFIX, setupApp } from './setup-app.js';
+
+// Según cómo compile el despliegue (ESM o CommonJS), TypeScript ve el import por
+// defecto de helmet como la función o como el módulo entero (TS2349 en Vercel).
+// Se toma la función de cualquiera de las dos formas.
+type HelmetFn = typeof import('helmet').default;
+const helmet: HelmetFn =
+  typeof helmetImport === 'function'
+    ? helmetImport
+    : (helmetImport as unknown as { default: HelmetFn }).default;
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
