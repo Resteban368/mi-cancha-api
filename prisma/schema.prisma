@@ -224,6 +224,8 @@ model Business {
   cashExpenses         CashExpense[]
   cashMovements        CashMovement[]
   stockMovements       StockMovement[]
+  stockCounts          StockCount[]
+  purchaseOrders       PurchaseOrder[]
   coupons              Coupon[]
   couponPayments       CouponPayment[]
   employees            Employee[]
@@ -586,8 +588,10 @@ model Product {
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
 
-  saleItems      SaleItem[]
-  stockMovements StockMovement[]
+  saleItems          SaleItem[]
+  stockMovements     StockMovement[]
+  stockCountItems    StockCountItem[]
+  purchaseOrderItems PurchaseOrderItem[]
 
   @@unique([businessId, name])
   @@unique([businessId, code])
@@ -871,30 +875,172 @@ enum StockMovementType {
   ANULACION
 }
 
+/// Motivo de un ajuste de stock (solo en movimientos AJUSTE; null en los anteriores).
+enum StockAdjustmentReason {
+  /// Conteo físico: el stock se corrige al valor contado.
+  CONTEO
+  /// Producto roto o dañado.
+  ROTURA
+  /// Producto vencido.
+  VENCIDO
+  /// Robo o pérdida.
+  ROBO
+  /// Consumo interno del negocio.
+  CONSUMO_INTERNO
+  /// Cortesía o regalo a un cliente.
+  CORTESIA
+  /// Cualquier otro motivo (detallar en la nota).
+  OTRO
+}
+
 /// Historial de existencias: cada cambio de stock de un producto.
 model StockMovement {
-  id            String            @id @default(uuid())
-  businessId    String
-  business      Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  productId     String
-  product       Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
-  type          StockMovementType
+  id              String                 @id @default(uuid())
+  businessId      String
+  business        Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type            StockMovementType
+  /// Motivo del ajuste (solo AJUSTE); null en ajustes antiguos y en otros tipos.
+  reason          StockAdjustmentReason?
   /// Cantidad que entra (+) o sale (−), en la unidad de presentación del producto.
-  quantity      Decimal           @db.Decimal(12, 3)
+  quantity        Decimal                @db.Decimal(12, 3)
   /// Stock del producto después del movimiento.
-  stockAfter    Decimal           @db.Decimal(12, 3)
+  stockAfter      Decimal                @db.Decimal(12, 3)
   /// Costo por unidad de una entrada (opcional).
-  unitCost      Decimal?          @db.Decimal(12, 2)
-  supplierId    String?
-  supplier      Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  saleId        String?
-  note          String?
-  createdById   String?
-  createdByName String?
-  createdAt     DateTime          @default(now())
+  unitCost        Decimal?               @db.Decimal(12, 2)
+  supplierId      String?
+  supplier        Supplier?              @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  saleId          String?
+  /// Conteo físico que generó este ajuste (null en los demás movimientos).
+  countId         String?
+  count           StockCount?            @relation(fields: [countId], references: [id], onDelete: SetNull)
+  /// Orden de compra cuya recepción generó esta entrada (null en las demás).
+  purchaseOrderId String?
+  purchaseOrder   PurchaseOrder?         @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  note            String?
+  createdById     String?
+  createdByName   String?
+  createdAt       DateTime               @default(now())
 
   @@index([productId, createdAt])
   @@index([businessId, createdAt])
+  @@index([countId])
+  @@index([purchaseOrderId])
+}
+
+enum PurchaseOrderStatus {
+  /// Pedida al proveedor; todavía no llega nada. Se puede editar.
+  PENDIENTE
+  /// Llegó una parte de lo pedido.
+  PARCIAL
+  /// Llegó todo lo pedido.
+  RECIBIDA
+  /// Cancelada; lo que ya hubiera llegado queda en el stock.
+  CANCELADA
+}
+
+/// Orden de compra a un proveedor. Al recibir (total o parcial) cada línea entra al
+/// stock como una ENTRADA, con costo promedio ponderado, ligada a la orden.
+model PurchaseOrder {
+  id            String              @id @default(uuid())
+  businessId    String
+  business      Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// Consecutivo por negocio (Orden #1, #2…).
+  number        Int
+  supplierId    String?
+  supplier      Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  /// Nombre del proveedor al crear la orden (se conserva aunque cambie).
+  supplierName  String?
+  status        PurchaseOrderStatus @default(PENDIENTE)
+  note          String?
+  /// Cuándo se espera la mercancía.
+  expectedAt    DateTime?
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  /// Cuándo se recibió completa o se canceló.
+  closedAt      DateTime?
+  closedByName  String?
+
+  items     PurchaseOrderItem[]
+  movements StockMovement[]
+
+  @@unique([businessId, number])
+  @@index([businessId, status])
+  @@index([businessId, createdAt])
+}
+
+model PurchaseOrderItem {
+  id               String        @id @default(uuid())
+  orderId          String
+  order            PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId        String
+  product          Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Cantidad pedida, en la unidad del producto.
+  quantity         Decimal       @db.Decimal(12, 3)
+  /// Costo pactado por unidad.
+  unitCost         Decimal       @db.Decimal(12, 2)
+  /// Lo que ya llegó.
+  receivedQuantity Decimal       @default(0) @db.Decimal(12, 3)
+
+  @@unique([orderId, productId])
+  @@index([productId])
+}
+
+enum StockCountStatus {
+  /// Se está contando: se guardan los contados y todavía no cambia el stock.
+  ABIERTO
+  /// Aprobado: las diferencias ya se aplicaron al stock como ajustes.
+  APROBADO
+  /// Cancelado: no cambió nada.
+  CANCELADO
+}
+
+/// Toma física de inventario: foto del stock teórico, lo contado y la aprobación en bloque.
+/// Un negocio solo puede tener un conteo ABIERTO a la vez.
+model StockCount {
+  id            String           @id @default(uuid())
+  businessId    String
+  business      Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  status        StockCountStatus @default(ABIERTO)
+  /// Nombre opcional ("Cierre de diciembre", "Nevera"…).
+  name          String?
+  note          String?
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime         @default(now())
+  /// Cuándo se aprobó o canceló.
+  closedAt      DateTime?
+  closedById    String?
+  closedByName  String?
+
+  items     StockCountItem[]
+  movements StockMovement[]
+
+  @@index([businessId, status])
+  @@index([businessId, createdAt])
+}
+
+/// Un producto dentro de un conteo, con su stock teórico congelado al iniciar.
+model StockCountItem {
+  id            String     @id @default(uuid())
+  countId       String
+  count         StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Stock del sistema cuando se inició el conteo.
+  expectedStock Decimal    @db.Decimal(12, 3)
+  /// Lo que se contó; null = todavía sin contar (no se ajusta).
+  countedStock  Decimal?   @db.Decimal(12, 3)
+  /// Costo promedio al iniciar, para valorar las diferencias.
+  unitCost      Decimal?   @db.Decimal(12, 2)
+  /// Stock que se aplicó al aprobar (null si no se ajustó).
+  appliedDelta  Decimal?   @db.Decimal(12, 3)
+
+  @@unique([countId, productId])
+  @@index([productId])
 }
 
 /// Proveedor del negocio (bebidas, hielo, aseo…). No se borra: se desactiva.
@@ -913,6 +1059,7 @@ model Supplier {
 
   expenses          CashExpense[]
   stockMovements    StockMovement[]
+  purchaseOrders    PurchaseOrder[]
   cashShiftExpenses CashShiftExpense[]
 
   @@unique([businessId, name])

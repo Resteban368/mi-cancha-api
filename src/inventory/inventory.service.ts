@@ -9,9 +9,13 @@ import { Page, pageArgs } from '../common/dto/page.dto.js';
 import { dayRange } from '../common/utils/day-range.js';
 import { round3, toQty } from '../common/utils/quantity.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { StockMovementType } from '../generated/prisma/enums.js';
+import {
+  StockAdjustmentReason,
+  StockMovementType,
+} from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isLowStock } from '../sales/sales.service.js';
+import { applyStockEntry } from './stock.js';
 import {
   InventoryDto,
   InventoryValuationCategoryDto,
@@ -103,40 +107,17 @@ export class InventoryService {
     if (dto.supplierId && !supplier) {
       throw new NotFoundException('El proveedor no existe');
     }
-    const movement = await this.prisma.$transaction(async (tx) => {
-      const current = await tx.product.findUniqueOrThrow({
-        where: { id: product.id },
-        select: { stock: true, avgCost: true },
-      });
-      const currentStock = toQty(current.stock);
-      const newStock = round3(currentStock + dto.quantity);
-      // Costo promedio ponderado: pondera el costo que ya había (si lo hay)
-      // por las unidades que quedaban, con el costo y las unidades que entran.
-      const priorCost = current.avgCost ? Number(current.avgCost) : 0;
-      const newAvgCost = round2(
-        (currentStock * priorCost + dto.quantity * dto.unitCost) / newStock,
-      );
-      const updated = await tx.product.update({
-        where: { id: product.id },
-        data: { stock: newStock, avgCost: newAvgCost, trackStock: true },
-        select: { stock: true },
-      });
-      return tx.stockMovement.create({
-        data: {
-          businessId,
-          productId: product.id,
-          type: StockMovementType.ENTRADA,
-          quantity: dto.quantity,
-          stockAfter: updated.stock,
-          unitCost: dto.unitCost,
-          supplierId: supplier?.id,
-          note: dto.note || null,
-          createdById: ownerId,
-          createdByName: actorName,
-        },
-        include: movementInclude,
-      });
-    });
+    const movement = await this.prisma.$transaction((tx) =>
+      applyStockEntry(tx, {
+        businessId,
+        productId: product.id,
+        quantity: dto.quantity,
+        unitCost: dto.unitCost,
+        supplierId: supplier?.id,
+        note: dto.note,
+        actor: { id: ownerId, name: actorName },
+      }),
+    );
     return toMovementDto(movement);
   }
 
@@ -168,6 +149,7 @@ export class InventoryService {
           businessId,
           productId: dto.productId,
           type: StockMovementType.AJUSTE,
+          reason: dto.reasonType ?? StockAdjustmentReason.CONTEO,
           quantity: delta,
           stockAfter: dto.stock,
           note: dto.reason,
@@ -373,6 +355,7 @@ function toMovementDto(m: MovementRecord): StockMovementDto {
     productId: m.productId,
     productName: m.product.name,
     type: m.type,
+    reason: m.reason,
     quantity: toQty(m.quantity),
     stockAfter: toQty(m.stockAfter),
     unitCost: m.unitCost === null ? null : Number(m.unitCost),

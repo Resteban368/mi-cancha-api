@@ -138,7 +138,7 @@
           "event": []
         },
         {
-          "name": "Iniciar sesión como negocio (email y contraseña) (guarda businessToken)",
+          "name": "Iniciar sesión como negocio (email y contraseña); si la cuenta tiene MFA, responde mfaRequired en vez de los tokens (guarda businessToken)",
           "request": {
             "method": "POST",
             "header": [
@@ -160,7 +160,7 @@
               "query": [],
               "variable": []
             },
-            "description": "Iniciar sesión como negocio (email y contraseña)",
+            "description": "Iniciar sesión como negocio (email y contraseña); si la cuenta tiene MFA, responde mfaRequired en vez de los tokens",
             "auth": {
               "type": "noauth"
             },
@@ -212,7 +212,7 @@
               "query": [],
               "variable": []
             },
-            "description": "Iniciar sesión como negocio (email y contraseña)",
+            "description": "Iniciar sesión como negocio (email y contraseña); si la cuenta tiene MFA, responde mfaRequired en vez de los tokens",
             "auth": {
               "type": "noauth"
             },
@@ -237,6 +237,45 @@
               }
             }
           ]
+        },
+        {
+          "name": "Completa el login con el código TOTP o de recuperación",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/mfa/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "mfa",
+                "login"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Completa el login con el código TOTP o de recuperación",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mfaToken\": \"<mfaToken>\",\n  \"code\": \"<code>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": []
         },
         {
           "name": "Iniciar sesión como jugador con Google",
@@ -305,6 +344,82 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"identityToken\": \"<identityToken>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Renovar el access token con el refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Renovar el access token con el refresh token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"<refreshToken>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Cerrar sesión: revoca el refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Cerrar sesión: revoca el refresh token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"<refreshToken>\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -386,6 +501,130 @@
                   "type": "string"
                 }
               ]
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Empezar a activar MFA: genera el secreto y el QR",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/mfa/setup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "mfa",
+                "setup"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Empezar a activar MFA: genera el secreto y el QR",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{businessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Confirmar y activar MFA con el primer código del authenticator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/mfa/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "mfa",
+                "confirm"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Confirmar y activar MFA con el primer código del authenticator",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{businessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"<code>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Desactivar MFA (pide un código TOTP o de recuperación vigente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/mfa/disable",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "mfa",
+                "disable"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Desactivar MFA (pide un código TOTP o de recuperación vigente)",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{businessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"<code>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "event": []
@@ -1946,6 +2185,95 @@
               "event": []
             },
             {
+              "name": "Informe de pagos de un día o un rango de fechas, en PDF o Excel (pagos aprobados, con lo de cancha y lo de consumos)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/payments/report",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "payments",
+                    "report"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "pdf",
+                      "description": "Por defecto pdf.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "2026-12-13",
+                      "description": "Primer día del informe (AAAA-MM-DD, hora de Colombia). Por defecto hoy.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-12-13",
+                      "description": "Último día del informe, inclusive (AAAA-MM-DD). Por defecto igual a `from`.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "method",
+                      "value": "<method>",
+                      "description": "Código del método de pago (p. ej. NEQUI). Sin él entran todos.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "customer",
+                      "value": "<customer>",
+                      "description": "Parte del nombre del cliente.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Informe de pagos de un día o un rango de fechas, en PDF o Excel (pagos aprobados, con lo de cancha y lo de consumos)"
+              },
+              "event": []
+            },
+            {
+              "name": "Registrar un pago repartido entre varios métodos (un pago por método)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/payments/split",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "payments",
+                    "split"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Registrar un pago repartido entre varios métodos (un pago por método)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"concept\": \"ANTICIPO\",\n  \"lines\": [\n    {\n      \"method\": \"EFECTIVO\",\n      \"amount\": 30000\n    }\n  ],\n  \"customerName\": \"<customerName>\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
               "name": "Aprobar un pago pendiente",
               "request": {
                 "method": "PATCH",
@@ -2003,6 +2331,911 @@
                   ]
                 },
                 "description": "Rechazar un pago pendiente",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"El cliente pidió cancelar\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            }
+          ]
+        },
+        {
+          "name": "business / cash registers",
+          "item": [
+            {
+              "name": "Cajas del negocio (con cajero)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Cajas del negocio (con cajero)"
+              },
+              "event": []
+            },
+            {
+              "name": "Crear una caja",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Crear una caja",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Juan Pérez\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Abrir una caja o retomar el turno que alguien entregó (PIN)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/shifts/open",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    "shifts",
+                    "open"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Abrir una caja o retomar el turno que alguien entregó (PIN)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"registerId\": \"{{registerId}}\",\n  \"documentId\": \"<documentId>\",\n  \"pin\": \"<pin>\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Cerrar el turno: PARCIAL (entrega) o FINAL (cierra la caja)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/shifts/close",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    "shifts",
+                    "close"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Cerrar el turno: PARCIAL (entrega) o FINAL (cierra la caja)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"closeType\": \"PARCIAL\",\n  \"registerId\": \"{{registerId}}\",\n  \"countedCash\": 242500,\n  \"documentId\": \"<documentId>\",\n  \"pin\": \"<pin>\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Cierres anteriores, con sus turnos",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/sessions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    "sessions"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "disabled": true
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "20",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "<search>",
+                      "description": "Texto a buscar (nombre, email, teléfono…).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "registerId",
+                      "value": "{{registerId}}",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Cierres anteriores, con sus turnos"
+              },
+              "event": []
+            },
+            {
+              "name": "Pago a un proveedor en el turno activo (PIN)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/expenses",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    "expenses"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Pago a un proveedor en el turno activo (PIN)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"registerId\": \"{{registerId}}\",\n  \"supplierId\": \"{{supplierId}}\",\n  \"amount\": 120000,\n  \"method\": \"EFECTIVO\",\n  \"concept\": \"<concept>\",\n  \"documentId\": \"<documentId>\",\n  \"pin\": \"<pin>\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Ingreso o retiro manual de efectivo en el turno activo (PIN)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/movements",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    "movements"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Ingreso o retiro manual de efectivo en el turno activo (PIN)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"type\": \"INGRESO\",\n  \"registerId\": \"{{registerId}}\",\n  \"amount\": 50000,\n  \"reason\": \"El cliente pidió cancelar\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Renombrar o activar/desactivar una caja",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    ":id"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Renombrar o activar/desactivar una caja",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Turno activo de esa caja, con lo cobrado hasta ahora",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/:id/current",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    ":id",
+                    "current"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Turno activo de esa caja, con lo cobrado hasta ahora"
+              },
+              "event": []
+            },
+            {
+              "name": "Anular un pago a proveedor (turno activo)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/expenses/:id/void",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    "expenses",
+                    ":id",
+                    "void"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Anular un pago a proveedor (turno activo)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"El cliente pidió cancelar\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Anular un ingreso o retiro (turno activo)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash-registers/movements/:id/void",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash-registers",
+                    "movements",
+                    ":id",
+                    "void"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Anular un ingreso o retiro (turno activo)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"El cliente pidió cancelar\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            }
+          ]
+        },
+        {
+          "name": "business / employees",
+          "item": [
+            {
+              "name": "Cajeros del negocio",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/employees",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "employees"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Cajeros del negocio"
+              },
+              "event": []
+            },
+            {
+              "name": "Registrar un cajero (cédula + PIN)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/employees",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "employees"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Registrar un cajero (cédula + PIN)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Juan Pérez\",\n  \"documentId\": \"1234567890\",\n  \"pin\": \"2468\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Editar un cajero, cambiarle el PIN o desactivarlo",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/employees/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "employees",
+                    ":id"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Editar un cajero, cambiarle el PIN o desactivarlo",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            }
+          ]
+        },
+        {
+          "name": "business / cash",
+          "item": [
+            {
+              "name": "Tope de efectivo del negocio y cuánto lleva la caja (o turno) abierta",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/limit",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "limit"
+                  ],
+                  "query": [
+                    {
+                      "key": "registerId",
+                      "value": "{{registerId}}",
+                      "description": "Caja (modo con cajeros). Sin ella se mira la caja única.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Tope de efectivo del negocio y cuánto lleva la caja (o turno) abierta"
+              },
+              "event": []
+            },
+            {
+              "name": "Fijar el tope de efectivo y el % de aviso (limit null = sin tope)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/limit",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "limit"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Fijar el tope de efectivo y el % de aviso (limit null = sin tope)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"limit\": 2000000,\n  \"warnPercent\": 90\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Caja abierta con lo cobrado hasta ahora y el último cierre",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/current",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "current"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Caja abierta con lo cobrado hasta ahora y el último cierre"
+              },
+              "event": []
+            },
+            {
+              "name": "Abrir la caja con una base de efectivo",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/open",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "open"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Abrir la caja con una base de efectivo",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"openingCash\": 50000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Cerrar la caja con el efectivo contado (arqueo)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/close",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "close"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Cerrar la caja con el efectivo contado (arqueo)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"countedCash\": 242500\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Corte parcial: contar el efectivo sin cerrar la caja",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/cuts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "cuts"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Corte parcial: contar el efectivo sin cerrar la caja",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"countedCash\": 180000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Cierres anteriores (más recientes primero)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/sessions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "sessions"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "disabled": true
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "20",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "<search>",
+                      "description": "Texto a buscar (nombre, email, teléfono…).",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Cierres anteriores (más recientes primero)"
+              },
+              "event": []
+            },
+            {
+              "name": "Pago a un proveedor en la caja abierta",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/expenses",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "expenses"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Pago a un proveedor en la caja abierta",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"supplierId\": \"{{supplierId}}\",\n  \"amount\": 120000,\n  \"method\": \"EFECTIVO\",\n  \"concept\": \"<concept>\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Ingreso o retiro manual de efectivo en la caja abierta",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/movements",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "movements"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Ingreso o retiro manual de efectivo en la caja abierta",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"type\": \"INGRESO\",\n  \"amount\": 50000,\n  \"reason\": \"El cliente pidió cancelar\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Anular un ingreso o retiro (caja abierta)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/movements/:id/void",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "movements",
+                    ":id",
+                    "void"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Anular un ingreso o retiro (caja abierta)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"El cliente pidió cancelar\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Anular un pago a proveedor (caja abierta)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/cash/expenses/:id/void",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "cash",
+                    "expenses",
+                    ":id",
+                    "void"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Anular un pago a proveedor (caja abierta)",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"reason\": \"El cliente pidió cancelar\"\n}",
@@ -2079,7 +3312,7 @@
                 "description": "Crear un producto",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Juan Pérez\",\n  \"price\": 2500\n}",
+                  "raw": "{\n  \"code\": \"AGU-600\",\n  \"name\": \"Juan Pérez\",\n  \"price\": 2500\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2193,7 +3426,7 @@
                 "description": "Registrar una venta: consumo de una reserva (suma a su saldo) o venta suelta pagada",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"quantity\": 1\n    }\n  ],\n  \"payment\": {\n    \"method\": \"EFECTIVO\"\n  },\n  \"customerName\": \"Mostrador\"\n}",
+                  "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"quantity\": 0.001\n    }\n  ],\n  \"payment\": {\n    \"method\": \"EFECTIVO\"\n  },\n  \"customerName\": \"Mostrador\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2296,7 +3529,7 @@
                 "description": "Crear un cupón: cada N reservas, cancha gratis o un porcentaje",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"rewardType\": \"FREE_COURT\",\n  \"name\": \"Juan Pérez\",\n  \"requiredReservations\": 10,\n  \"percent\": 20,\n  \"rewardDescription\": \"<rewardDescription>\",\n  \"expiresOn\": \"2026-12-31\",\n  \"maxRedemptions\": 50\n}",
+                  "raw": "{\n  \"rewardType\": \"FREE_COURT\",\n  \"name\": \"Juan Pérez\",\n  \"requiredReservations\": 10,\n  \"minAmount\": 80000,\n  \"percent\": 20,\n  \"rewardDescription\": \"<rewardDescription>\",\n  \"expiresOn\": \"2026-12-31\",\n  \"maxRedemptions\": 50\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2385,7 +3618,7 @@
                 "description": "Editar nombre, premio, vencimiento o límite, o activar/desactivar",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expiresOn\": \"2026-12-31\",\n  \"maxRedemptions\": 50\n}",
+                  "raw": "{\n  \"minAmount\": 80000,\n  \"expiresOn\": \"2026-12-31\",\n  \"maxRedemptions\": 50\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2613,302 +3846,6 @@
           ]
         },
         {
-          "name": "business / cash",
-          "item": [
-            {
-              "name": "Caja abierta con lo cobrado hasta ahora y el último cierre",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/business/cash/current",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "business",
-                    "cash",
-                    "current"
-                  ],
-                  "query": [],
-                  "variable": []
-                },
-                "description": "Caja abierta con lo cobrado hasta ahora y el último cierre"
-              },
-              "event": []
-            },
-            {
-              "name": "Abrir la caja con una base de efectivo",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/business/cash/open",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "business",
-                    "cash",
-                    "open"
-                  ],
-                  "query": [],
-                  "variable": []
-                },
-                "description": "Abrir la caja con una base de efectivo",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"openingCash\": 50000\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "event": []
-            },
-            {
-              "name": "Cerrar la caja con el efectivo contado (arqueo)",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/business/cash/close",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "business",
-                    "cash",
-                    "close"
-                  ],
-                  "query": [],
-                  "variable": []
-                },
-                "description": "Cerrar la caja con el efectivo contado (arqueo)",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"countedCash\": 242500\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "event": []
-            },
-            {
-              "name": "Cierres anteriores (más recientes primero)",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/business/cash/sessions",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "business",
-                    "cash",
-                    "sessions"
-                  ],
-                  "query": [
-                    {
-                      "key": "page",
-                      "value": "1",
-                      "disabled": true
-                    },
-                    {
-                      "key": "pageSize",
-                      "value": "20",
-                      "disabled": true
-                    },
-                    {
-                      "key": "search",
-                      "value": "<search>",
-                      "description": "Texto a buscar (nombre, email, teléfono…).",
-                      "disabled": true
-                    }
-                  ],
-                  "variable": []
-                },
-                "description": "Cierres anteriores (más recientes primero)"
-              },
-              "event": []
-            },
-            {
-              "name": "Pago a un proveedor en la caja abierta",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/business/cash/expenses",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "business",
-                    "cash",
-                    "expenses"
-                  ],
-                  "query": [],
-                  "variable": []
-                },
-                "description": "Pago a un proveedor en la caja abierta",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"supplierId\": \"{{supplierId}}\",\n  \"amount\": 120000,\n  \"method\": \"EFECTIVO\",\n  \"concept\": \"<concept>\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "event": []
-            },
-            {
-              "name": "Ingreso o retiro manual de efectivo en la caja abierta",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/business/cash/movements",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "business",
-                    "cash",
-                    "movements"
-                  ],
-                  "query": [],
-                  "variable": []
-                },
-                "description": "Ingreso o retiro manual de efectivo en la caja abierta",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"type\": \"INGRESO\",\n  \"amount\": 50000,\n  \"reason\": \"El cliente pidió cancelar\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "event": []
-            },
-            {
-              "name": "Anular un ingreso o retiro (caja abierta)",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/business/cash/movements/:id/void",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "business",
-                    "cash",
-                    "movements",
-                    ":id",
-                    "void"
-                  ],
-                  "query": [],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "{{id}}"
-                    }
-                  ]
-                },
-                "description": "Anular un ingreso o retiro (caja abierta)",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"reason\": \"El cliente pidió cancelar\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "event": []
-            },
-            {
-              "name": "Anular un pago a proveedor (caja abierta)",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/business/cash/expenses/:id/void",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "business",
-                    "cash",
-                    "expenses",
-                    ":id",
-                    "void"
-                  ],
-                  "query": [],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "{{id}}"
-                    }
-                  ]
-                },
-                "description": "Anular un pago a proveedor (caja abierta)",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"reason\": \"El cliente pidió cancelar\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "event": []
-            }
-          ]
-        },
-        {
           "name": "business / suppliers",
           "item": [
             {
@@ -3103,12 +4040,205 @@
                 "description": "Ajuste por conteo físico (deja el stock en ese valor)",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"stock\": 18,\n  \"reason\": \"El cliente pidió cancelar\"\n}",
+                  "raw": "{\n  \"reasonType\": \"ROTURA\",\n  \"productId\": \"{{productId}}\",\n  \"stock\": 18,\n  \"reason\": \"El cliente pidió cancelar\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Variación de existencias por producto en un rango de fechas",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/variation?from=2026-11-01&to=2026-11-30",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "variation"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "2026-11-01",
+                      "description": "Inicio del rango (incluido).",
+                      "disabled": false
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-11-30",
+                      "description": "Fin del rango (incluido).",
+                      "disabled": false
+                    },
+                    {
+                      "key": "productId",
+                      "value": "{{productId}}",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Variación de existencias por producto en un rango de fechas"
+              },
+              "event": []
+            },
+            {
+              "name": "Valorización del inventario: costo y venta por producto",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/valuation",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "valuation"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Valorización del inventario: costo y venta por producto"
+              },
+              "event": []
+            },
+            {
+              "name": "Descarga el informe de saldo o de valoración del inventario (PDF o Excel)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/report?type=balance",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "report"
+                  ],
+                  "query": [
+                    {
+                      "key": "type",
+                      "value": "balance",
+                      "description": "balance = saldo (cuánto hay); valuation = valoración (cuánto cuesta).",
+                      "disabled": false
+                    },
+                    {
+                      "key": "format",
+                      "value": "pdf",
+                      "description": "Por defecto pdf.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "includeSalePrice",
+                      "value": "false",
+                      "description": "Solo en valoración: suma precio de venta y valor total a precio de venta.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Descarga el informe de saldo o de valoración del inventario (PDF o Excel)"
+              },
+              "event": []
+            },
+            {
+              "name": "Plantilla de Excel para cargar productos nuevos (con listas de unidades y categorías)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/import/template",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "import",
+                    "template"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Plantilla de Excel para cargar productos nuevos (con listas de unidades y categorías)"
+              },
+              "event": []
+            },
+            {
+              "name": "Revisa un Excel de productos nuevos sin guardar nada: filas válidas y errores",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/import/preview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "import",
+                    "preview"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Revisa un Excel de productos nuevos sin guardar nada: filas válidas y errores",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "image",
+                      "type": "file",
+                      "src": [],
+                      "description": "JPG o PNG, máx. 4 MB"
+                    }
+                  ]
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Crea los productos nuevos de un Excel; lo que trae cantidad entra como entrada de mercancía. Todo o nada",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/import",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "import"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Crea los productos nuevos de un Excel; lo que trae cantidad entra como entrada de mercancía. Todo o nada",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "image",
+                      "type": "file",
+                      "src": [],
+                      "description": "JPG o PNG, máx. 4 MB"
+                    }
+                  ]
                 }
               },
               "event": []
@@ -3154,6 +4284,484 @@
                   "variable": []
                 },
                 "description": "Historial de existencias (más recientes primero)"
+              },
+              "event": []
+            }
+          ]
+        },
+        {
+          "name": "business / inventory / counts",
+          "item": [
+            {
+              "name": "Inicia un conteo físico: congela el stock de los productos con control (uno abierto a la vez)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/counts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "counts"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Inicia un conteo físico: congela el stock de los productos con control (uno abierto a la vez)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Cierre de diciembre\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Historial de conteos (más recientes primero)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/counts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "counts"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "ABIERTO",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "disabled": true
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "20",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "<search>",
+                      "description": "Texto a buscar (nombre, email, teléfono…).",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Historial de conteos (más recientes primero)"
+              },
+              "event": []
+            },
+            {
+              "name": "Detalle del conteo: productos, contados y diferencias",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/counts/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "counts",
+                    ":id"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Detalle del conteo: productos, contados y diferencias"
+              },
+              "event": []
+            },
+            {
+              "name": "Guarda lo contado (puede ser por partes); no cambia el stock",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/counts/:id/items",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "counts",
+                    ":id",
+                    "items"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Guarda lo contado (puede ser por partes); no cambia el stock",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"items\": [\n    {\n      \"countedStock\": 18,\n      \"productId\": \"{{productId}}\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Aprueba el conteo: aplica las diferencias de los contados al stock como ajustes",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/counts/:id/approve",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "counts",
+                    ":id",
+                    "approve"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Aprueba el conteo: aplica las diferencias de los contados al stock como ajustes",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Cancela el conteo sin cambiar el stock",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/counts/:id/cancel",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "counts",
+                    ":id",
+                    "cancel"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Cancela el conteo sin cambiar el stock"
+              },
+              "event": []
+            }
+          ]
+        },
+        {
+          "name": "business / inventory / purchase-orders",
+          "item": [
+            {
+              "name": "Productos en o bajo su mínimo con cuánto pedir (descuenta lo ya pedido)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/purchase-orders/suggestions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "purchase-orders",
+                    "suggestions"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Productos en o bajo su mínimo con cuánto pedir (descuenta lo ya pedido)"
+              },
+              "event": []
+            },
+            {
+              "name": "Crea una orden de compra (queda PENDIENTE)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/purchase-orders",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "purchase-orders"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Crea una orden de compra (queda PENDIENTE)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expectedAt\": \"2026-12-24\",\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"quantity\": 24,\n      \"unitCost\": 3200\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Órdenes de compra (más recientes primero)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/purchase-orders",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "purchase-orders"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "PENDIENTE",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "disabled": true
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "20",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "<search>",
+                      "description": "Texto a buscar (nombre, email, teléfono…).",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Órdenes de compra (más recientes primero)"
+              },
+              "event": []
+            },
+            {
+              "name": "Detalle de la orden: líneas, recibido y pendiente",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/purchase-orders/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "purchase-orders",
+                    ":id"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Detalle de la orden: líneas, recibido y pendiente"
+              },
+              "event": []
+            },
+            {
+              "name": "Edita la orden (reemplaza sus líneas); solo si todavía no ha recibido nada",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/purchase-orders/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "purchase-orders",
+                    ":id"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Edita la orden (reemplaza sus líneas); solo si todavía no ha recibido nada",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expectedAt\": \"2026-12-24\",\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"quantity\": 24,\n      \"unitCost\": 3200\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Recibe mercancía de la orden (total o parcial): entra al stock como entrada",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/purchase-orders/:id/receive",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "purchase-orders",
+                    ":id",
+                    "receive"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Recibe mercancía de la orden (total o parcial): entra al stock como entrada",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"quantity\": 12\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Cancela lo que falta por llegar; lo ya recibido queda en el stock",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/business/inventory/purchase-orders/:id/cancel",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "business",
+                    "inventory",
+                    "purchase-orders",
+                    ":id",
+                    "cancel"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Cancela lo que falta por llegar; lo ya recibido queda en el stock"
               },
               "event": []
             }
@@ -4343,6 +5951,64 @@
               ]
             },
             {
+              "name": "Unidades de presentación de productos (incluye inactivas y uso)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/catalogs/presentation-units",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "catalogs",
+                    "presentation-units"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Unidades de presentación de productos (incluye inactivas y uso)"
+              },
+              "event": []
+            },
+            {
+              "name": "Crear una unidad de presentación",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/catalogs/presentation-units",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "catalogs",
+                    "presentation-units"
+                  ],
+                  "query": [],
+                  "variable": []
+                },
+                "description": "Crear una unidad de presentación",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"PISCINA\",\n  \"name\": \"Piscina\",\n  \"abbreviation\": \"kg\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
               "name": "Editar o (des)activar un servicio",
               "request": {
                 "method": "PATCH",
@@ -4456,6 +6122,48 @@
                   ]
                 },
                 "description": "Editar o (des)activar una superficie de cancha",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Piscina\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Editar o (des)activar una unidad de presentación",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/catalogs/presentation-units/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "catalogs",
+                    "presentation-units",
+                    ":id"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Editar o (des)activar una unidad de presentación",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"name\": \"Piscina\"\n}",
@@ -4733,7 +6441,7 @@
                 "description": "Crear un cliente: usuario de negocio + negocio + plan",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fullName\": \"Juan Pérez\",\n  \"email\": \"contacto@golazo.co\",\n  \"password\": \"Contrasena2026!\",\n  \"phone\": 3001234567,\n  \"businessName\": \"<businessName>\",\n  \"address\": \"<address>\",\n  \"neighborhood\": \"<neighborhood>\",\n  \"cityId\": \"{{cityId}}\",\n  \"planId\": \"{{planId}}\",\n  \"courts\": 3\n}",
+                  "raw": "{\n  \"fullName\": \"Juan Pérez\",\n  \"email\": \"contacto@golazo.co\",\n  \"password\": \"Contrasena2026!\",\n  \"phone\": 3001234567,\n  \"businessName\": \"<businessName>\",\n  \"address\": \"<address>\",\n  \"neighborhood\": \"<neighborhood>\",\n  \"cityId\": \"{{cityId}}\",\n  \"planId\": \"{{planId}}\",\n  \"courts\": 3,\n  \"months\": 3\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -4777,9 +6485,33 @@
                       "disabled": true
                     },
                     {
+                      "key": "activity",
+                      "value": "with_reservations",
+                      "description": "Filtra jugadores por su actividad (fuerza role=JUGADOR).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "origin",
+                      "value": "SELF",
+                      "description": "Solo jugadores creados por ellos mismos (SELF) o por un negocio (BUSINESS); fuerza role=JUGADOR.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "recent",
+                      "description": "Orden del listado; cualquiera distinto de `recent` fuerza role=JUGADOR.",
+                      "disabled": true
+                    },
+                    {
                       "key": "banned",
                       "value": "true",
                       "description": "true = solo cuentas bloqueadas; false = solo activas.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "inactiveDays",
+                      "value": "30",
+                      "description": "Días sin ingresar ni reservar para el filtro `inactive` (30 por defecto).",
                       "disabled": true
                     },
                     {
@@ -4997,6 +6729,143 @@
                   "variable": []
                 },
                 "description": "Enums fijos del sistema (solo lectura)"
+              },
+              "event": []
+            },
+            {
+              "name": "Cobros: próximos a cobrar y negocios sin actividad",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/billing/overview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "billing",
+                    "overview"
+                  ],
+                  "query": [
+                    {
+                      "key": "dueDays",
+                      "value": "7",
+                      "description": "Días hacia adelante para los próximos a cobrar.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "inactiveDays",
+                      "value": "14",
+                      "description": "Días sin actividad para marcar un negocio como en riesgo.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Cobros: próximos a cobrar y negocios sin actividad"
+              },
+              "event": []
+            },
+            {
+              "name": "Informe de cobros en PDF con los mismos filtros de la lista de pagos",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/billing/payments/report",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "billing",
+                    "payments",
+                    "report"
+                  ],
+                  "query": [
+                    {
+                      "key": "method",
+                      "value": "TRANSFERENCIA",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "<from>",
+                      "description": "Desde este día (AAAA-MM-DD, hora de Colombia).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "<to>",
+                      "description": "Hasta este día (AAAA-MM-DD), inclusive.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "<search>",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Informe de cobros en PDF con los mismos filtros de la lista de pagos"
+              },
+              "event": []
+            },
+            {
+              "name": "Pagos de suscripciones registrados",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/billing/payments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "billing",
+                    "payments"
+                  ],
+                  "query": [
+                    {
+                      "key": "method",
+                      "value": "TRANSFERENCIA",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "<from>",
+                      "description": "Desde esta fecha (AAAA-MM-DD).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "<to>",
+                      "description": "Hasta esta fecha (AAAA-MM-DD), inclusive.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "disabled": true
+                    },
+                    {
+                      "key": "pageSize",
+                      "value": "20",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "<search>",
+                      "description": "Texto a buscar (nombre, email, teléfono…).",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": []
+                },
+                "description": "Pagos de suscripciones registrados"
               },
               "event": []
             },
@@ -5257,6 +7126,76 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Cuántos registros borraría la limpieza de datos del cliente",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/clients/:id/data-counts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "clients",
+                    ":id",
+                    "data-counts"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{clientId}}"
+                    }
+                  ]
+                },
+                "description": "Cuántos registros borraría la limpieza de datos del cliente"
+              },
+              "event": []
+            },
+            {
+              "name": "Limpiar los datos del negocio: reservas, pagos, ventas, caja, inventario, cupones y clientes",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/clients/:id/wipe-data",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "clients",
+                    ":id",
+                    "wipe-data"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{clientId}}"
+                    }
+                  ]
+                },
+                "description": "Limpiar los datos del negocio: reservas, pagos, ventas, caja, inventario, cupones y clientes",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"confirmName\": \"<confirmName>\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5810,13 +7749,83 @@
                 "description": "Cambiar el plan o activar/suspender al cliente",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"courts\": 3\n}",
+                  "raw": "{\n  \"courts\": 3,\n  \"months\": 3,\n  \"discountValue\": 10,\n  \"discountReason\": \"Cliente fundador\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 }
+              },
+              "event": []
+            },
+            {
+              "name": "Asignar un plan a medida (canchas y precio elegidos a mano, fuera del catálogo)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/clients/:id/custom-plan",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "clients",
+                    ":id",
+                    "custom-plan"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{clientId}}"
+                    }
+                  ]
+                },
+                "description": "Asignar un plan a medida (canchas y precio elegidos a mano, fuera del catálogo)",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"courtLimit\": 20,\n  \"monthlyPrice\": 350000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Actividad de un jugador: reservas, consumos, bonos, sedes y favoritos",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/users/:id/activity",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "users",
+                    ":id",
+                    "activity"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                },
+                "description": "Actividad de un jugador: reservas, consumos, bonos, sedes y favoritos"
               },
               "event": []
             },
@@ -5885,6 +7894,151 @@
                   ]
                 },
                 "description": "Eliminar un plan sin clientes"
+              },
+              "event": []
+            },
+            {
+              "name": "Cuánto corresponde cobrar al cliente por N meses (plan, canchas, módulo, descuento y total)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/clients/:id/payment-quote",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "clients",
+                    ":id",
+                    "payment-quote"
+                  ],
+                  "query": [
+                    {
+                      "key": "months",
+                      "value": "1",
+                      "description": "Meses a cobrar (1 a 36). Por defecto 1.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "planId",
+                      "value": "{{planId}}",
+                      "description": "Plan a cobrar, si cambia o aún no tiene uno de pago.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "courts",
+                      "value": "1",
+                      "description": "Canchas, solo en un plan por canchas.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{clientId}}"
+                    }
+                  ]
+                },
+                "description": "Cuánto corresponde cobrar al cliente por N meses (plan, canchas, módulo, descuento y total)"
+              },
+              "event": []
+            },
+            {
+              "name": "Pagos de suscripción de un cliente",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/clients/:id/payments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "clients",
+                    ":id",
+                    "payments"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{clientId}}"
+                    }
+                  ]
+                },
+                "description": "Pagos de suscripción de un cliente"
+              },
+              "event": []
+            },
+            {
+              "name": "Registra un pago de suscripción y renueva el plan",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/clients/:id/payments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "clients",
+                    ":id",
+                    "payments"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{clientId}}"
+                    }
+                  ]
+                },
+                "description": "Registra un pago de suscripción y renueva el plan",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"method\": \"TRANSFERENCIA\",\n  \"amount\": 89999\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": []
+            },
+            {
+              "name": "Entrar como el negocio: enlace de acceso de soporte que vence en 30 minutos",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/clients/:id/support-access",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "clients",
+                    ":id",
+                    "support-access"
+                  ],
+                  "query": [],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{clientId}}"
+                    }
+                  ]
+                },
+                "description": "Entrar como el negocio: enlace de acceso de soporte que vence en 30 minutos"
               },
               "event": []
             },

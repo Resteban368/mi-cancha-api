@@ -3,15 +3,15 @@
 > Generado por `npm run docs:api` a partir del código (decoradores de Swagger y DTOs). No lo edites a mano.
 > Guía de uso (autenticación, errores, flujos): [README.md](README.md).
 
-Base URL: `http://localhost:3000/api/v1` (local) · `https://mi-cancha-api.vercel.app/api/v1` (producción). 178 endpoints.
+Base URL: `http://localhost:3000/api/v1` (local) · `https://mi-cancha-api.vercel.app/api/v1` (producción). 236 endpoints.
 
-- [Salud y autenticación](#salud-y-autenticación) (8)
-- [Negocio (app y panel)](#negocio-app-y-panel) (78)
+- [Salud y autenticación](#salud-y-autenticación) (14)
+- [Negocio (app y panel)](#negocio-app-y-panel) (116)
 - [Reservas en línea: público](#reservas-en-línea-público) (12)
 - [Reservas en línea: jugador](#reservas-en-línea-jugador) (12)
-- [Super admin](#super-admin) (59)
+- [Super admin](#super-admin) (73)
 - [Imágenes](#imágenes) (4)
-- [Modelos de respuesta](#modelos-de-respuesta) (148)
+- [Modelos de respuesta](#modelos-de-respuesta) (194)
 
 ## Salud y autenticación
 
@@ -20,11 +20,17 @@ Base URL: `http://localhost:3000/api/v1` (local) · `https://mi-cancha-api.verce
 | GET | `/health` | Estado de la API y de la base de datos |
 | POST | `/auth/business/register` | Registrar un administrador de negocio |
 | POST | `/auth/business/signup` | Registrar un negocio nuevo con 15 días de prueba (crea cuenta, negocio y suscripción «Prueba») |
-| POST | `/auth/business/login` | Iniciar sesión como negocio (email y contraseña) |
+| POST | `/auth/business/login` | Iniciar sesión como negocio (email y contraseña); si la cuenta tiene MFA, responde mfaRequired en vez de los tokens |
+| POST | `/auth/mfa/login` | Completa el login con el código TOTP o de recuperación |
 | POST | `/auth/google` | Iniciar sesión como jugador con Google |
 | POST | `/auth/apple` | Iniciar sesión como jugador con Apple |
+| POST | `/auth/refresh` | Renovar el access token con el refresh token |
+| POST | `/auth/logout` | Cerrar sesión: revoca el refresh token |
 | PUT | `/auth/password` | Cambiar la contraseña del negocio (pide la actual y la nueva; 400 si la actual no coincide) |
 | GET | `/auth/me` | Usuario autenticado |
+| POST | `/auth/mfa/setup` | Empezar a activar MFA: genera el secreto y el QR |
+| POST | `/auth/mfa/confirm` | Confirmar y activar MFA con el primer código del authenticator |
+| POST | `/auth/mfa/disable` | Desactivar MFA (pide un código TOTP o de recuperación vigente) |
 
 ### health
 
@@ -52,7 +58,7 @@ Registrar un administrador de negocio
 |---|---|---|---|
 | `fullName` | string | sí | 2+ caracteres, hasta 100 caracteres |
 | `email` | string (email) | sí |  Ej.: `"admin@golazo.co"` |
-| `password` | string | sí | Mínimo 8 caracteres. · 8+ caracteres, hasta 72 caracteres Ej.: `"MiCancha2026!"` |
+| `password` | string | sí | Mínimo 8 caracteres, con letras y números. · 8+ caracteres, hasta 72 caracteres Ej.: `"MiCancha2026!"` |
 | `phone` | string | no | hasta 20 caracteres Ej.: `"+57 300 123 4567"` |
 
 <details><summary>Ejemplo</summary>
@@ -83,7 +89,7 @@ Registrar un negocio nuevo con 15 días de prueba (crea cuenta, negocio y suscri
 |---|---|---|---|
 | `fullName` | string | sí | 2+ caracteres, hasta 100 caracteres |
 | `email` | string (email) | sí |  Ej.: `"admin@golazo.co"` |
-| `password` | string | sí | Mínimo 8 caracteres. · 8+ caracteres, hasta 72 caracteres Ej.: `"MiCancha2026!"` |
+| `password` | string | sí | Mínimo 8 caracteres, con letras y números. · 8+ caracteres, hasta 72 caracteres Ej.: `"MiCancha2026!"` |
 | `phone` | string | sí | Celular de contacto del negocio. · 7+ caracteres, hasta 20 caracteres |
 | `businessName` | string | sí |  |
 | `address` | string | sí | 3+ caracteres, hasta 200 caracteres |
@@ -109,10 +115,10 @@ Registrar un negocio nuevo con 15 días de prueba (crea cuenta, negocio y suscri
 
 #### `POST /auth/business/login`
 
-Iniciar sesión como negocio (email y contraseña)
+Iniciar sesión como negocio (email y contraseña); si la cuenta tiene MFA, responde mfaRequired en vez de los tokens
 
 - **Acceso:** público
-- **Respuesta:** `200` · [AuthResponseDto](#authresponsedto)
+- **Respuesta:** `200` · object
 
 **Body** `application/json`
 
@@ -129,6 +135,33 @@ Iniciar sesión como negocio (email y contraseña)
 {
   "email": "admin@micancha.co",
   "password": "MiCancha2026!"
+}
+```
+
+</details>
+
+#### `POST /auth/mfa/login`
+
+Completa el login con el código TOTP o de recuperación
+
+- **Acceso:** público
+- **Respuesta:** `200` · [AuthResponseDto](#authresponsedto)
+
+**Body** `application/json`
+
+**`MfaLoginDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `mfaToken` | string | sí |  |
+| `code` | string | sí | Código de 6 dígitos del authenticator, o un código de recuperación (p. ej. A1B2C-D3E4F). · hasta 20 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "mfaToken": "<mfaToken>",
+  "code": "<code>"
 }
 ```
 
@@ -185,6 +218,56 @@ Iniciar sesión como jugador con Apple
 
 </details>
 
+#### `POST /auth/refresh`
+
+Renovar el access token con el refresh token
+
+- **Acceso:** público
+- **Respuesta:** `200` · [AuthResponseDto](#authresponsedto)
+
+**Body** `application/json`
+
+**`RefreshTokenDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `refreshToken` | string | sí |  |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "refreshToken": "<refreshToken>"
+}
+```
+
+</details>
+
+#### `POST /auth/logout`
+
+Cerrar sesión: revoca el refresh token
+
+- **Acceso:** público
+- **Respuesta:** `204` · sin contenido
+
+**Body** `application/json`
+
+**`RefreshTokenDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `refreshToken` | string | sí |  |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "refreshToken": "<refreshToken>"
+}
+```
+
+</details>
+
 #### `PUT /auth/password`
 
 Cambiar la contraseña del negocio (pide la actual y la nueva; 400 si la actual no coincide)
@@ -199,7 +282,7 @@ Cambiar la contraseña del negocio (pide la actual y la nueva; 400 si la actual 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
 | `currentPassword` | string | sí | Contraseña con la que inicia sesión hoy. · hasta 72 caracteres |
-| `newPassword` | string | sí | Mínimo 8 caracteres; debe ser distinta de la actual. · 8+ caracteres, hasta 72 caracteres Ej.: `"NuevaClave2026!"` |
+| `newPassword` | string | sí | Mínimo 8 caracteres con letras y números; debe ser distinta de la actual. · 8+ caracteres, hasta 72 caracteres Ej.: `"NuevaClave2026!"` |
 
 <details><summary>Ejemplo</summary>
 
@@ -218,6 +301,63 @@ Usuario autenticado
 
 - **Acceso:** Bearer token · rol `cualquier usuario autenticado`
 - **Respuesta:** `200` · [AuthUserDto](#authuserdto)
+
+#### `POST /auth/mfa/setup`
+
+Empezar a activar MFA: genera el secreto y el QR
+
+- **Acceso:** Bearer token · rol `cualquier usuario autenticado`
+- **Respuesta:** `200` · [MfaSetupResponseDto](#mfasetupresponsedto)
+
+#### `POST /auth/mfa/confirm`
+
+Confirmar y activar MFA con el primer código del authenticator
+
+- **Acceso:** Bearer token · rol `cualquier usuario autenticado`
+- **Respuesta:** `200` · [MfaConfirmResponseDto](#mfaconfirmresponsedto)
+
+**Body** `application/json`
+
+**`MfaCodeDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `code` | string | sí | Código de 6 dígitos del authenticator (aún no hay códigos de recuperación en el setup). · patrón `^\d{6}$` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "code": "<code>"
+}
+```
+
+</details>
+
+#### `POST /auth/mfa/disable`
+
+Desactivar MFA (pide un código TOTP o de recuperación vigente)
+
+- **Acceso:** Bearer token · rol `cualquier usuario autenticado`
+- **Respuesta:** `204` · sin contenido
+
+**Body** `application/json`
+
+**`MfaDisableDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `code` | string | sí | Código de 6 dígitos del authenticator, o un código de recuperación. · hasta 20 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "code": "<code>"
+}
+```
+
+</details>
 
 ## Negocio (app y panel)
 
@@ -252,6 +392,19 @@ Usuario autenticado
 | PATCH | `/business/online-booking` | Activar o desactivar el link, o cambiar su slug |
 | GET | `/business/payments` | Listar pagos (filtrables por estado) |
 | POST | `/business/payments` | Registrar un pago recibido por el negocio |
+| GET | `/business/payments/report` | Informe de pagos de un día o un rango de fechas, en PDF o Excel (pagos aprobados, con lo de cancha y lo de consumos) |
+| POST | `/business/payments/split` | Registrar un pago repartido entre varios métodos (un pago por método) |
+| GET | `/business/cash-registers` | Cajas del negocio (con cajero) |
+| POST | `/business/cash-registers` | Crear una caja |
+| POST | `/business/cash-registers/shifts/open` | Abrir una caja o retomar el turno que alguien entregó (PIN) |
+| POST | `/business/cash-registers/shifts/close` | Cerrar el turno: PARCIAL (entrega) o FINAL (cierra la caja) |
+| GET | `/business/cash-registers/sessions` | Cierres anteriores, con sus turnos |
+| POST | `/business/cash-registers/expenses` | Pago a un proveedor en el turno activo (PIN) |
+| POST | `/business/cash-registers/movements` | Ingreso o retiro manual de efectivo en el turno activo (PIN) |
+| GET | `/business/employees` | Cajeros del negocio |
+| POST | `/business/employees` | Registrar un cajero (cédula + PIN) |
+| GET | `/business/cash/limit` | Tope de efectivo del negocio y cuánto lleva la caja (o turno) abierta |
+| PUT | `/business/cash/limit` | Fijar el tope de efectivo y el % de aviso (limit null = sin tope) |
 | GET | `/business/products` | Productos del negocio, por nombre (activos o todos) |
 | POST | `/business/products` | Crear un producto |
 | GET | `/business/sales` | Ventas de un día o de una reserva (más recientes primero) |
@@ -262,6 +415,7 @@ Usuario autenticado
 | GET | `/business/cash/current` | Caja abierta con lo cobrado hasta ahora y el último cierre |
 | POST | `/business/cash/open` | Abrir la caja con una base de efectivo |
 | POST | `/business/cash/close` | Cerrar la caja con el efectivo contado (arqueo) |
+| POST | `/business/cash/cuts` | Corte parcial: contar el efectivo sin cerrar la caja |
 | GET | `/business/cash/sessions` | Cierres anteriores (más recientes primero) |
 | POST | `/business/cash/expenses` | Pago a un proveedor en la caja abierta |
 | POST | `/business/cash/movements` | Ingreso o retiro manual de efectivo en la caja abierta |
@@ -270,7 +424,18 @@ Usuario autenticado
 | GET | `/business/inventory` | Existencias de los productos y alertas |
 | POST | `/business/inventory/entries` | Entrada de mercancía (suma al stock) |
 | POST | `/business/inventory/adjustments` | Ajuste por conteo físico (deja el stock en ese valor) |
+| GET | `/business/inventory/variation` | Variación de existencias por producto en un rango de fechas |
+| GET | `/business/inventory/valuation` | Valorización del inventario: costo y venta por producto |
+| GET | `/business/inventory/report` | Descarga el informe de saldo o de valoración del inventario (PDF o Excel) |
+| GET | `/business/inventory/import/template` | Plantilla de Excel para cargar productos nuevos (con listas de unidades y categorías) |
+| POST | `/business/inventory/import/preview` | Revisa un Excel de productos nuevos sin guardar nada: filas válidas y errores |
+| POST | `/business/inventory/import` | Crea los productos nuevos de un Excel; lo que trae cantidad entra como entrada de mercancía. Todo o nada |
 | GET | `/business/inventory/movements` | Historial de existencias (más recientes primero) |
+| POST | `/business/inventory/counts` | Inicia un conteo físico: congela el stock de los productos con control (uno abierto a la vez) |
+| GET | `/business/inventory/counts` | Historial de conteos (más recientes primero) |
+| GET | `/business/inventory/purchase-orders/suggestions` | Productos en o bajo su mínimo con cuánto pedir (descuenta lo ya pedido) |
+| POST | `/business/inventory/purchase-orders` | Crea una orden de compra (queda PENDIENTE) |
+| GET | `/business/inventory/purchase-orders` | Órdenes de compra (más recientes primero) |
 | GET | `/business/account` | Perfil del administrador y suscripción |
 | DELETE | `/business/profile/photos/{photoId}` | Quitar una foto del negocio |
 | GET | `/catalogs/departments/{id}/cities` | Ciudades (municipios) de un departamento |
@@ -286,6 +451,11 @@ Usuario autenticado
 | POST | `/business/notifications/{id}/read` | Marcar una notificación como leída |
 | PATCH | `/business/payments/{id}/approve` | Aprobar un pago pendiente |
 | PATCH | `/business/payments/{id}/reject` | Rechazar un pago pendiente |
+| PATCH | `/business/cash-registers/{id}` | Renombrar o activar/desactivar una caja |
+| GET | `/business/cash-registers/{id}/current` | Turno activo de esa caja, con lo cobrado hasta ahora |
+| POST | `/business/cash-registers/expenses/{id}/void` | Anular un pago a proveedor (turno activo) |
+| POST | `/business/cash-registers/movements/{id}/void` | Anular un ingreso o retiro (turno activo) |
+| PATCH | `/business/employees/{id}` | Editar un cajero, cambiarle el PIN o desactivarlo |
 | PATCH | `/business/products/{id}` | Editar nombre, precio o activar/desactivar un producto |
 | POST | `/business/sales/{id}/void` | Anular una venta (con motivo) |
 | GET | `/business/coupons/{id}` | Detalle de un cupón |
@@ -299,6 +469,14 @@ Usuario autenticado
 | POST | `/business/cash/movements/{id}/void` | Anular un ingreso o retiro (caja abierta) |
 | POST | `/business/cash/expenses/{id}/void` | Anular un pago a proveedor (caja abierta) |
 | PATCH | `/business/suppliers/{id}` | Editar o activar/desactivar un proveedor |
+| GET | `/business/inventory/counts/{id}` | Detalle del conteo: productos, contados y diferencias |
+| PATCH | `/business/inventory/counts/{id}/items` | Guarda lo contado (puede ser por partes); no cambia el stock |
+| POST | `/business/inventory/counts/{id}/approve` | Aprueba el conteo: aplica las diferencias de los contados al stock como ajustes |
+| POST | `/business/inventory/counts/{id}/cancel` | Cancela el conteo sin cambiar el stock |
+| GET | `/business/inventory/purchase-orders/{id}` | Detalle de la orden: líneas, recibido y pendiente |
+| PUT | `/business/inventory/purchase-orders/{id}` | Edita la orden (reemplaza sus líneas); solo si todavía no ha recibido nada |
+| POST | `/business/inventory/purchase-orders/{id}/receive` | Recibe mercancía de la orden (total o parcial): entra al stock como entrada |
+| POST | `/business/inventory/purchase-orders/{id}/cancel` | Cancela lo que falta por llegar; lo ya recibido queda en el stock |
 | PUT | `/business/courts/{id}/photos/{slot}` | Subir o reemplazar la foto de una posición (JPG o PNG, máx. 4 MB) |
 | DELETE | `/business/courts/{id}/photos/{slot}` | Quitar la foto de una posición |
 
@@ -1170,6 +1348,7 @@ Registrar un pago recibido por el negocio
 | `reference` | string | no | Obligatoria si el método la exige (p. ej. Nequi). · hasta 60 caracteres Ej.: `"M4829310"` |
 | `note` | string | no | hasta 300 caracteres |
 | `reservationId` | string (uuid) | no | Reserva a la que se abona el pago. |
+| `registerId` | string (uuid) | no | Caja (de las varias con cajero) que recibió el pago. Solo hace falta si el negocio tiene más de una abierta a la vez; con una sola, se detecta sola. |
 
 <details><summary>Ejemplo</summary>
 
@@ -1180,6 +1359,66 @@ Registrar un pago recibido por el negocio
   "amount": 60000,
   "method": "NEQUI",
   "reference": "M4829310"
+}
+```
+
+</details>
+
+#### `GET /business/payments/report`
+
+Informe de pagos de un día o un rango de fechas, en PDF o Excel (pagos aprobados, con lo de cancha y lo de consumos)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · —
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `format` | query | `pdf` \| `xlsx` | no | Por defecto pdf. · por defecto `pdf` |
+| `from` | query | string | no | Primer día del informe (AAAA-MM-DD, hora de Colombia). Por defecto hoy. · patrón `^\d{4}-\d{2}-\d{2}$` Ej.: `2026-12-13` |
+| `to` | query | string | no | Último día del informe, inclusive (AAAA-MM-DD). Por defecto igual a `from`. · patrón `^\d{4}-\d{2}-\d{2}$` Ej.: `2026-12-13` |
+| `method` | query | string | no | Código del método de pago (p. ej. NEQUI). Sin él entran todos. · hasta 40 caracteres |
+| `customer` | query | string | no | Parte del nombre del cliente. · hasta 100 caracteres |
+
+#### `POST /business/payments/split`
+
+Registrar un pago repartido entre varios métodos (un pago por método)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [PaymentDto](#paymentdto)[]
+
+**Body** `application/json`
+
+**`CreateSplitPaymentDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `concept` | `ANTICIPO` \| `SALDO` \| `TOTAL` \| `VENTA` | sí |  |
+| `lines` | PaymentLineDto[] | sí | 1+ elementos |
+| `customerName` | string | sí | 2+ caracteres, hasta 100 caracteres |
+| `note` | string | no | hasta 300 caracteres |
+| `reservationId` | string (uuid) | no | Reserva a la que se abona el pago. |
+| `registerId` | string (uuid) | no | Caja que recibió el pago, si el negocio tiene varias abiertas. |
+
+**`PaymentLineDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `method` | string | sí | Código del catálogo de métodos de pago (GET /catalogs). Ej.: `"EFECTIVO"` |
+| `amount` | number | sí | Monto con hasta 2 decimales. · mín. 0.01, máx. 1000000000 Ej.: `30000` |
+| `reference` | string | no | Referencia o comprobante, si el método la pide. · hasta 60 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "concept": "ANTICIPO",
+  "lines": [
+    {
+      "method": "EFECTIVO",
+      "amount": 30000
+    }
+  ],
+  "customerName": "<customerName>"
 }
 ```
 
@@ -1225,56 +1464,195 @@ Rechazar un pago pendiente
 
 </details>
 
-### business / products
+### business / cash registers
 
-#### `GET /business/products`
+#### `GET /business/cash-registers`
 
-Productos del negocio, por nombre (activos o todos)
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [ProductDto](#productdto)[]
-
-| Parámetro | En | Tipo | Obligatorio | Notas |
-|---|---|---|---|---|
-| `sort` | query | `name` \| `popular` | no | name (por defecto) o popular: más vendidos en los últimos 30 días primero. |
-| `includeInactive` | query | boolean | no | true = también los desactivados (para administrar el catálogo). |
-
-#### `POST /business/products`
-
-Crear un producto
+Cajas del negocio (con cajero)
 
 - **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `201` · [ProductDto](#productdto)
+- **Respuesta:** `200` · [CashRegisterDto](#cashregisterdto)[]
+
+#### `POST /business/cash-registers`
+
+Crear una caja
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [CashRegisterDto](#cashregisterdto)
 
 **Body** `application/json`
 
-**`CreateProductDto`**
+**`CreateCashRegisterDto`**
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
-| `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | no | Por defecto OTRO. |
-| `name` | string | sí | 2+ caracteres, hasta 60 caracteres |
-| `price` | number | sí | Precio por unidad. · mín. 0, máx. 100000000 Ej.: `2500` |
-| `trackStock` | boolean | no | Con el módulo de Inventario: controlar sus existencias. |
-| `minStock` | number | no | Alerta de stock bajo; null = sin alerta. · mín. 0, máx. 100000 |
+| `name` | string | sí | 1+ caracteres, hasta 60 caracteres |
 
 <details><summary>Ejemplo</summary>
 
 ```json
 {
-  "name": "Juan Pérez",
-  "price": 2500
+  "name": "Juan Pérez"
 }
 ```
 
 </details>
 
-#### `PATCH /business/products/{id}`
+#### `POST /business/cash-registers/shifts/open`
 
-Editar nombre, precio o activar/desactivar un producto
+Abrir una caja o retomar el turno que alguien entregó (PIN)
 
 - **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [ProductDto](#productdto)
+- **Respuesta:** `201` · [CashShiftDto](#cashshiftdto)
+
+**Body** `application/json`
+
+**`OpenShiftDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `registerId` | string (uuid) | sí |  |
+| `openingCash` | number | no | Efectivo con que arranca. Obligatorio si la caja estaba cerrada (abre una nueva); si solo retoma un turno que alguien entregó (cierre PARCIAL), se ignora y se usa lo que contó el turno anterior. · mín. 0, máx. 1000000000 |
+| `note` | string | no | hasta 300 caracteres |
+| `documentId` | string | sí |  |
+| `pin` | string | sí |  |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "registerId": "{{registerId}}",
+  "documentId": "<documentId>",
+  "pin": "<pin>"
+}
+```
+
+</details>
+
+#### `POST /business/cash-registers/shifts/close`
+
+Cerrar el turno: PARCIAL (entrega) o FINAL (cierra la caja)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [CashShiftDto](#cashshiftdto)
+
+**Body** `application/json`
+
+**`CloseShiftDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `closeType` | `PARCIAL` \| `FINAL` | sí | PARCIAL = entrega la caja a otro cajero (sigue abierta); FINAL = la cierra del todo. |
+| `registerId` | string (uuid) | sí |  |
+| `countedCash` | number | sí | Efectivo contado al entregar o cerrar. · mín. 0, máx. 1000000000 Ej.: `242500` |
+| `note` | string | no | hasta 300 caracteres |
+| `documentId` | string | sí |  |
+| `pin` | string | sí |  |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "closeType": "PARCIAL",
+  "registerId": "{{registerId}}",
+  "countedCash": 242500,
+  "documentId": "<documentId>",
+  "pin": "<pin>"
+}
+```
+
+</details>
+
+#### `GET /business/cash-registers/sessions`
+
+Cierres anteriores, con sus turnos
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · —
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `page` | query | number | no | mín. 1, por defecto `1` |
+| `pageSize` | query | number | no | mín. 1, máx. 100, por defecto `20` |
+| `search` | query | string | no | Texto a buscar (nombre, email, teléfono…). · hasta 100 caracteres |
+| `registerId` | query | string (uuid) | no |  |
+
+#### `POST /business/cash-registers/expenses`
+
+Pago a un proveedor en el turno activo (PIN)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [CashShiftExpenseDto](#cashshiftexpensedto)
+
+**Body** `application/json`
+
+**`CreateShiftExpenseDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `registerId` | string (uuid) | sí |  |
+| `supplierId` | string (uuid) | sí |  |
+| `amount` | number | sí | mín. 0.01, máx. 1000000000 Ej.: `120000` |
+| `method` | string | sí | Código del catálogo de métodos de pago. Si es EFECTIVO sale de la caja. Ej.: `"EFECTIVO"` |
+| `concept` | string | sí | Qué se pagó. · 2+ caracteres, hasta 200 caracteres |
+| `documentId` | string | sí |  |
+| `pin` | string | sí |  |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "registerId": "{{registerId}}",
+  "supplierId": "{{supplierId}}",
+  "amount": 120000,
+  "method": "EFECTIVO",
+  "concept": "<concept>",
+  "documentId": "<documentId>",
+  "pin": "<pin>"
+}
+```
+
+</details>
+
+#### `POST /business/cash-registers/movements`
+
+Ingreso o retiro manual de efectivo en el turno activo (PIN)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [CashShiftMovementDto](#cashshiftmovementdto)
+
+**Body** `application/json`
+
+**`CreateShiftMovementDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `type` | `INGRESO` \| `RETIRO` | sí | INGRESO = se agrega efectivo; RETIRO = se saca efectivo. |
+| `registerId` | string (uuid) | sí |  |
+| `documentId` | string | no | Cédula y PIN del cajero del turno. Solo el RETIRO (la recogida de dinero) puede omitirlos: entonces lo registra el administrador, que no necesita PIN. Un ingreso siempre los pide. |
+| `pin` | string | no |  |
+| `amount` | number | sí | mín. 0.01, máx. 1000000000 Ej.: `50000` |
+| `reason` | string | sí | 2+ caracteres, hasta 200 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "type": "INGRESO",
+  "registerId": "{{registerId}}",
+  "amount": 50000,
+  "reason": "El cliente pidió cancelar"
+}
+```
+
+</details>
+
+#### `PATCH /business/cash-registers/{id}`
+
+Renombrar o activar/desactivar una caja
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CashRegisterDto](#cashregisterdto)
 
 | Parámetro | En | Tipo | Obligatorio | Notas |
 |---|---|---|---|---|
@@ -1282,16 +1660,12 @@ Editar nombre, precio o activar/desactivar un producto
 
 **Body** `application/json`
 
-**`UpdateProductDto`**
+**`UpdateCashRegisterDto`**
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
-| `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | no |  |
-| `name` | string | no | 2+ caracteres, hasta 60 caracteres |
-| `price` | number | no | mín. 0, máx. 100000000 |
+| `name` | string | no | 1+ caracteres, hasta 60 caracteres |
 | `isActive` | boolean | no |  |
-| `trackStock` | boolean | no |  |
-| `minStock` | number | no | mín. 0, máx. 100000 |
 
 <details><summary>Ejemplo</summary>
 
@@ -1301,78 +1675,23 @@ Editar nombre, precio o activar/desactivar un producto
 
 </details>
 
-### business / sales
+#### `GET /business/cash-registers/{id}/current`
 
-#### `GET /business/sales`
-
-Ventas de un día o de una reserva (más recientes primero)
+Turno activo de esa caja, con lo cobrado hasta ahora
 
 - **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [SaleDto](#saledto)[]
+- **Respuesta:** `200` · [CashRegisterCurrentDto](#cashregistercurrentdto)
 
 | Parámetro | En | Tipo | Obligatorio | Notas |
 |---|---|---|---|---|
-| `date` | query | string | no | Día (YYYY-MM-DD, hora local del negocio). |
-| `reservationId` | query | string (uuid) | no |  |
+| `id` | path | string | sí |  |
 
-#### `POST /business/sales`
+#### `POST /business/cash-registers/expenses/{id}/void`
 
-Registrar una venta: consumo de una reserva (suma a su saldo) o venta suelta pagada
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `201` · [SaleDto](#saledto)
-
-**Body** `application/json`
-
-**`CreateSaleDto`**
-
-| Campo | Tipo | Obligatorio | Notas |
-|---|---|---|---|
-| `items` | SaleItemInputDto[] | sí | 1+ elementos |
-| `reservationId` | string (uuid) | no | Reserva a la que se carga el consumo; sin ella es una venta suelta y lleva payment. |
-| `payment` | SalePaymentInputDto | no | Obligatorio en una venta suelta. En un consumo de reserva es opcional: lo cobra ya. |
-| `customerName` | string | no | A quién se le vendió (venta suelta). · hasta 100 caracteres Ej.: `"Mostrador"` |
-| `note` | string | no | hasta 300 caracteres |
-
-**`SaleItemInputDto`**
-
-| Campo | Tipo | Obligatorio | Notas |
-|---|---|---|---|
-| `productId` | string (uuid) | sí |  |
-| `quantity` | number | sí | mín. 1, máx. 999 |
-
-**`SalePaymentInputDto`**
-
-| Campo | Tipo | Obligatorio | Notas |
-|---|---|---|---|
-| `method` | string | sí | Código del catálogo de métodos de pago (GET /catalogs). Ej.: `"EFECTIVO"` |
-| `reference` | string | no | hasta 60 caracteres |
-
-<details><summary>Ejemplo</summary>
-
-```json
-{
-  "items": [
-    {
-      "productId": "{{productId}}",
-      "quantity": 1
-    }
-  ],
-  "payment": {
-    "method": "EFECTIVO"
-  },
-  "customerName": "Mostrador"
-}
-```
-
-</details>
-
-#### `POST /business/sales/{id}/void`
-
-Anular una venta (con motivo)
+Anular un pago a proveedor (turno activo)
 
 - **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `201` · [SaleDto](#saledto)
+- **Respuesta:** `201` · [CashShiftExpenseDto](#cashshiftexpensedto)
 
 | Parámetro | En | Tipo | Obligatorio | Notas |
 |---|---|---|---|---|
@@ -1380,7 +1699,7 @@ Anular una venta (con motivo)
 
 **Body** `application/json`
 
-**`VoidSaleDto`**
+**`VoidShiftEntryDto`**
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
@@ -1396,76 +1715,79 @@ Anular una venta (con motivo)
 
 </details>
 
-### business / coupons
+#### `POST /business/cash-registers/movements/{id}/void`
 
-#### `GET /business/coupons`
-
-Cupones del negocio
+Anular un ingreso o retiro (turno activo)
 
 - **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [CouponDto](#coupondto)[]
+- **Respuesta:** `201` · [CashShiftMovementDto](#cashshiftmovementdto)
 
-#### `POST /business/coupons`
-
-Crear un cupón: cada N reservas, cancha gratis o un porcentaje
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `201` · [CouponDto](#coupondto)
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
 
 **Body** `application/json`
 
-**`CreateCouponDto`**
+**`VoidShiftEntryDto`**
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
-| `rewardType` | `FREE_COURT` \| `PERCENT` | sí |  |
-| `name` | string | sí | 2+ caracteres, hasta 80 caracteres |
-| `requiredReservations` | number | sí | Reservas jugadas y pagadas para ganar el bono. · mín. 1, máx. 100 Ej.: `10` |
-| `percent` | number | no | Obligatorio si el premio es PERCENT. · mín. 1, máx. 100 Ej.: `20` |
-| `rewardDescription` | string | sí | 2+ caracteres, hasta 200 caracteres |
-| `expiresOn` | string | no | Último día válido (AAAA-MM-DD); null o sin valor, no vence. Ej.: `"2026-12-31"` |
-| `maxRedemptions` | number | no | Tope de bonos a redimir entre todos los clientes; null o sin valor, ilimitado. · mín. 1, máx. 100000 Ej.: `50` |
+| `reason` | string | sí | 3+ caracteres, hasta 300 caracteres |
 
 <details><summary>Ejemplo</summary>
 
 ```json
 {
-  "rewardType": "FREE_COURT",
-  "name": "Juan Pérez",
-  "requiredReservations": 10,
-  "percent": 20,
-  "rewardDescription": "<rewardDescription>",
-  "expiresOn": "2026-12-31",
-  "maxRedemptions": 50
+  "reason": "El cliente pidió cancelar"
 }
 ```
 
 </details>
 
-#### `GET /business/coupon-payments`
+### business / employees
 
-Pagos hechos con cupón (no suman dinero)
+#### `GET /business/employees`
 
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [CouponPaymentDto](#couponpaymentdto)[]
-
-#### `GET /business/coupons/{id}`
-
-Detalle de un cupón
+Cajeros del negocio
 
 - **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [CouponDto](#coupondto)
+- **Respuesta:** `200` · [EmployeeDto](#employeedto)[]
 
-| Parámetro | En | Tipo | Obligatorio | Notas |
-|---|---|---|---|---|
-| `id` | path | string | sí |  |
+#### `POST /business/employees`
 
-#### `PATCH /business/coupons/{id}`
-
-Editar nombre, premio, vencimiento o límite, o activar/desactivar
+Registrar un cajero (cédula + PIN)
 
 - **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [CouponDto](#coupondto)
+- **Respuesta:** `201` · [EmployeeDto](#employeedto)
+
+**Body** `application/json`
+
+**`CreateEmployeeDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `name` | string | sí | 2+ caracteres, hasta 120 caracteres |
+| `documentId` | string | sí | Cédula, sin puntos. Ej.: `"1234567890"` |
+| `pin` | string | sí | PIN de 4 a 6 dígitos para abrir/cerrar su caja. Ej.: `"2468"` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "name": "Juan Pérez",
+  "documentId": "1234567890",
+  "pin": "2468"
+}
+```
+
+</details>
+
+#### `PATCH /business/employees/{id}`
+
+Editar un cajero, cambiarle el PIN o desactivarlo
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [EmployeeDto](#employeedto)
 
 | Parámetro | En | Tipo | Obligatorio | Notas |
 |---|---|---|---|---|
@@ -1473,120 +1795,61 @@ Editar nombre, premio, vencimiento o límite, o activar/desactivar
 
 **Body** `application/json`
 
-**`UpdateCouponDto`**
+**`UpdateEmployeeDto`**
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
-| `name` | string | no | 2+ caracteres, hasta 80 caracteres |
-| `rewardDescription` | string | no | 2+ caracteres, hasta 200 caracteres |
-| `expiresOn` | string | no | Último día válido (AAAA-MM-DD); null o sin valor, no vence. Ej.: `"2026-12-31"` |
-| `maxRedemptions` | number | no | Tope de bonos a redimir entre todos los clientes; null o sin valor, ilimitado. · mín. 1, máx. 100000 Ej.: `50` |
+| `name` | string | no | 2+ caracteres, hasta 120 caracteres |
+| `pin` | string | no | Para cambiarle el PIN. |
 | `isActive` | boolean | no |  |
 
 <details><summary>Ejemplo</summary>
 
 ```json
-{
-  "expiresOn": "2026-12-31",
-  "maxRedemptions": 50
-}
-```
-
-</details>
-
-#### `DELETE /business/coupons/{id}`
-
-Borrar un cupón sin bonos ganados ni redimidos
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `204` · sin contenido
-
-| Parámetro | En | Tipo | Obligatorio | Notas |
-|---|---|---|---|---|
-| `id` | path | string | sí |  |
-
-#### `GET /business/coupons/{id}/cards`
-
-Tarjetas del cupón: quién redimió y a qué hora, y cuándo se llenó cada reserva
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [CouponCardPageDto](#couponcardpagedto)
-
-| Parámetro | En | Tipo | Obligatorio | Notas |
-|---|---|---|---|---|
-| `id` | path | string | sí |  |
-| `page` | query | number | no | mín. 1, por defecto `1` |
-| `pageSize` | query | number | no | mín. 1, máx. 100, por defecto `20` |
-| `search` | query | string | no | Texto a buscar (nombre, email, teléfono…). · hasta 100 caracteres |
-| `status` | query | `IN_PROGRESS` \| `EARNED` \| `REDEEMED` | no | Sin valor, todas las tarjetas del cupón. |
-
-#### `PUT /business/coupons/{id}/image`
-
-Poner o reemplazar la imagen del cupón (JPG o PNG, máx. 4 MB)
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [CouponDto](#coupondto)
-
-| Parámetro | En | Tipo | Obligatorio | Notas |
-|---|---|---|---|---|
-| `id` | path | string | sí |  |
-
-**Body** `multipart/form-data`: campo `image` (archivo JPG o PNG, máx. 4 MB).
-
-#### `DELETE /business/coupons/{id}/image`
-
-Quitar la imagen del cupón
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [CouponDto](#coupondto)
-
-| Parámetro | En | Tipo | Obligatorio | Notas |
-|---|---|---|---|---|
-| `id` | path | string | sí |  |
-
-#### `GET /business/customers/{customerId}/coupons`
-
-Avance del cliente en cada cupón, con el historial de sus reservas
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `200` · [CustomerCouponDto](#customercoupondto)[]
-
-| Parámetro | En | Tipo | Obligatorio | Notas |
-|---|---|---|---|---|
-| `customerId` | path | string | sí |  |
-
-#### `POST /business/reservations/{id}/coupon-redemption`
-
-Redimir un bono al cobrar la reserva en persona
-
-- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
-- **Respuesta:** `201` · [CouponRedemptionDto](#couponredemptiondto)
-
-| Parámetro | En | Tipo | Obligatorio | Notas |
-|---|---|---|---|---|
-| `id` | path | string | sí |  |
-
-**Body** `application/json`
-
-**`RedeemCouponDto`**
-
-| Campo | Tipo | Obligatorio | Notas |
-|---|---|---|---|
-| `cardId` | string (uuid) | sí |  |
-| `courts` | number | no | Canchas a regalar, solo en cancha gratis; sin valor, todas las de la reserva. · mín. 1 Ej.: `2` |
-
-<details><summary>Ejemplo</summary>
-
-```json
-{
-  "cardId": "{{cardId}}",
-  "courts": 2
-}
+{}
 ```
 
 </details>
 
 ### business / cash
+
+#### `GET /business/cash/limit`
+
+Tope de efectivo del negocio y cuánto lleva la caja (o turno) abierta
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CashLimitDto](#cashlimitdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `registerId` | query | string (uuid) | no | Caja (modo con cajeros). Sin ella se mira la caja única. |
+
+#### `PUT /business/cash/limit`
+
+Fijar el tope de efectivo y el % de aviso (limit null = sin tope)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CashLimitDto](#cashlimitdto)
+
+**Body** `application/json`
+
+**`UpdateCashLimitDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `limit` | number | sí | Tope de efectivo por caja (o turno) en pesos. null = sin tope. · mín. 1000, máx. 1000000000 Ej.: `2000000` |
+| `warnPercent` | number | no | Porcentaje del tope en que se avisa (1 a 99). Por defecto 90. · mín. 1, máx. 99 Ej.: `90` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "limit": 2000000,
+  "warnPercent": 90
+}
+```
+
+</details>
 
 #### `GET /business/cash/current`
 
@@ -1642,6 +1905,32 @@ Cerrar la caja con el efectivo contado (arqueo)
 ```json
 {
   "countedCash": 242500
+}
+```
+
+</details>
+
+#### `POST /business/cash/cuts`
+
+Corte parcial: contar el efectivo sin cerrar la caja
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [CashCutDto](#cashcutdto)
+
+**Body** `application/json`
+
+**`CreateCashCutDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `countedCash` | number | sí | Efectivo contado en el corte. · mín. 0, máx. 1000000000 Ej.: `180000` |
+| `note` | string | no | hasta 300 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "countedCash": 180000
 }
 ```
 
@@ -1778,6 +2067,387 @@ Anular un pago a proveedor (caja abierta)
 
 </details>
 
+### business / products
+
+#### `GET /business/products`
+
+Productos del negocio, por nombre (activos o todos)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [ProductDto](#productdto)[]
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `sort` | query | `name` \| `popular` | no | name (por defecto) o popular: más vendidos en los últimos 30 días primero. |
+| `includeInactive` | query | boolean | no | true = también los desactivados (para administrar el catálogo). |
+
+#### `POST /business/products`
+
+Crear un producto
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [ProductDto](#productdto)
+
+**Body** `application/json`
+
+**`CreateProductDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | no | Por defecto OTRO. |
+| `code` | string | no | Código interno (SKU), único en el negocio. Vacío = se genera (P-0001). Ej.: `"AGU-600"` |
+| `unitId` | string (uuid) | no | Unidad de presentación (GET /catalogs → presentationUnits). Por defecto "Unidad". |
+| `name` | string | sí | 2+ caracteres, hasta 60 caracteres |
+| `price` | number | sí | Precio por unidad. · mín. 0, máx. 100000000 Ej.: `2500` |
+| `trackStock` | boolean | no | Con el módulo de Inventario: controlar sus existencias. |
+| `minStock` | number | no | Alerta de stock bajo, en su unidad de presentación; null = sin alerta. · mín. 0, máx. 100000 |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "code": "AGU-600",
+  "name": "Juan Pérez",
+  "price": 2500
+}
+```
+
+</details>
+
+#### `PATCH /business/products/{id}`
+
+Editar nombre, precio o activar/desactivar un producto
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [ProductDto](#productdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`UpdateProductDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | no |  |
+| `code` | string | no |  |
+| `unitId` | string (uuid) | no |  |
+| `name` | string | no | 2+ caracteres, hasta 60 caracteres |
+| `price` | number | no | mín. 0, máx. 100000000 |
+| `isActive` | boolean | no |  |
+| `trackStock` | boolean | no |  |
+| `minStock` | number | no | mín. 0, máx. 100000 |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{}
+```
+
+</details>
+
+### business / sales
+
+#### `GET /business/sales`
+
+Ventas de un día o de una reserva (más recientes primero)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [SaleDto](#saledto)[]
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `date` | query | string | no | Día (YYYY-MM-DD, hora local del negocio). |
+| `reservationId` | query | string (uuid) | no |  |
+
+#### `POST /business/sales`
+
+Registrar una venta: consumo de una reserva (suma a su saldo) o venta suelta pagada
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [SaleDto](#saledto)
+
+**Body** `application/json`
+
+**`CreateSaleDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `items` | SaleItemInputDto[] | sí | 1+ elementos |
+| `reservationId` | string (uuid) | no | Reserva a la que se carga el consumo; sin ella es una venta suelta y lleva payment. |
+| `payment` | SalePaymentInputDto | no | Obligatorio en una venta suelta. En un consumo de reserva es opcional: lo cobra ya. |
+| `payments` | SalePaymentLineDto[] | no | Pago dividido entre varios métodos (efectivo y transferencia, por ejemplo): una parte por método, sin repetir, que suman el total de la venta. Sirve en lugar de `payment`; no se envían los dos. · 1+ elementos |
+| `customerName` | string | no | A quién se le vendió (venta suelta). · hasta 100 caracteres Ej.: `"Mostrador"` |
+| `note` | string | no | hasta 300 caracteres |
+
+**`SaleItemInputDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `productId` | string (uuid) | sí |  |
+| `quantity` | number | sí | En la unidad de presentación del producto; admite decimales (0,5 kg). · mín. 0.001, máx. 999 |
+
+**`SalePaymentInputDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `method` | string | sí | Código del catálogo de métodos de pago (GET /catalogs). Ej.: `"EFECTIVO"` |
+| `reference` | string | no | hasta 60 caracteres |
+| `registerId` | string (uuid) | no | Caja (de las varias con cajero) que recibió el pago. Solo hace falta si el negocio tiene más de una abierta a la vez; con una sola, se detecta sola. |
+
+**`SalePaymentLineDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `method` | string | sí | Código del catálogo de métodos de pago (GET /catalogs). Ej.: `"EFECTIVO"` |
+| `reference` | string | no | hasta 60 caracteres |
+| `registerId` | string (uuid) | no | Caja (de las varias con cajero) que recibió el pago. Solo hace falta si el negocio tiene más de una abierta a la vez; con una sola, se detecta sola. |
+| `amount` | number | sí | Lo que se paga con este método, en COP. Las partes deben sumar el total de la venta. · mín. 0.01, máx. 1000000000 |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 0.001
+    }
+  ],
+  "payment": {
+    "method": "EFECTIVO"
+  },
+  "customerName": "Mostrador"
+}
+```
+
+</details>
+
+#### `POST /business/sales/{id}/void`
+
+Anular una venta (con motivo)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [SaleDto](#saledto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`VoidSaleDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `reason` | string | sí | 3+ caracteres, hasta 300 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "reason": "El cliente pidió cancelar"
+}
+```
+
+</details>
+
+### business / coupons
+
+#### `GET /business/coupons`
+
+Cupones del negocio
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CouponDto](#coupondto)[]
+
+#### `POST /business/coupons`
+
+Crear un cupón: cada N reservas, cancha gratis o un porcentaje
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [CouponDto](#coupondto)
+
+**Body** `application/json`
+
+**`CreateCouponDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `rewardType` | `FREE_COURT` \| `PERCENT` | sí |  |
+| `name` | string | sí | 2+ caracteres, hasta 80 caracteres |
+| `requiredReservations` | number | sí | Reservas pagadas por completo para ganar el bono. · mín. 1, máx. 100 Ej.: `10` |
+| `minAmount` | number | no | Valor mínimo que debe sumar la reserva (o su grupo) para contar un sello; null o sin valor, cualquier monto cuenta. · mín. 1, máx. 1000000000 Ej.: `80000` |
+| `percent` | number | no | Obligatorio si el premio es PERCENT. · mín. 1, máx. 100 Ej.: `20` |
+| `rewardDescription` | string | sí | 2+ caracteres, hasta 200 caracteres |
+| `expiresOn` | string | no | Último día válido (AAAA-MM-DD); null o sin valor, no vence. Ej.: `"2026-12-31"` |
+| `maxRedemptions` | number | no | Tope de bonos a redimir entre todos los clientes; null o sin valor, ilimitado. · mín. 1, máx. 100000 Ej.: `50` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "rewardType": "FREE_COURT",
+  "name": "Juan Pérez",
+  "requiredReservations": 10,
+  "minAmount": 80000,
+  "percent": 20,
+  "rewardDescription": "<rewardDescription>",
+  "expiresOn": "2026-12-31",
+  "maxRedemptions": 50
+}
+```
+
+</details>
+
+#### `GET /business/coupon-payments`
+
+Pagos hechos con cupón (no suman dinero)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CouponPaymentDto](#couponpaymentdto)[]
+
+#### `GET /business/coupons/{id}`
+
+Detalle de un cupón
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CouponDto](#coupondto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+#### `PATCH /business/coupons/{id}`
+
+Editar nombre, premio, vencimiento o límite, o activar/desactivar
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CouponDto](#coupondto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`UpdateCouponDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `name` | string | no | 2+ caracteres, hasta 80 caracteres |
+| `minAmount` | number | no | Valor mínimo que debe sumar la reserva (o su grupo) para contar un sello; null o sin valor, cualquier monto cuenta. · mín. 1, máx. 1000000000 Ej.: `80000` |
+| `rewardDescription` | string | no | 2+ caracteres, hasta 200 caracteres |
+| `expiresOn` | string | no | Último día válido (AAAA-MM-DD); null o sin valor, no vence. Ej.: `"2026-12-31"` |
+| `maxRedemptions` | number | no | Tope de bonos a redimir entre todos los clientes; null o sin valor, ilimitado. · mín. 1, máx. 100000 Ej.: `50` |
+| `isActive` | boolean | no |  |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "minAmount": 80000,
+  "expiresOn": "2026-12-31",
+  "maxRedemptions": 50
+}
+```
+
+</details>
+
+#### `DELETE /business/coupons/{id}`
+
+Borrar un cupón sin bonos ganados ni redimidos
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `204` · sin contenido
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+#### `GET /business/coupons/{id}/cards`
+
+Tarjetas del cupón: quién redimió y a qué hora, y cuándo se llenó cada reserva
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CouponCardPageDto](#couponcardpagedto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+| `page` | query | number | no | mín. 1, por defecto `1` |
+| `pageSize` | query | number | no | mín. 1, máx. 100, por defecto `20` |
+| `search` | query | string | no | Texto a buscar (nombre, email, teléfono…). · hasta 100 caracteres |
+| `status` | query | `IN_PROGRESS` \| `EARNED` \| `REDEEMED` | no | Sin valor, todas las tarjetas del cupón. |
+
+#### `PUT /business/coupons/{id}/image`
+
+Poner o reemplazar la imagen del cupón (JPG o PNG, máx. 4 MB)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CouponDto](#coupondto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `multipart/form-data`: campo `image` (archivo JPG o PNG, máx. 4 MB).
+
+#### `DELETE /business/coupons/{id}/image`
+
+Quitar la imagen del cupón
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CouponDto](#coupondto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+#### `GET /business/customers/{customerId}/coupons`
+
+Avance del cliente en cada cupón, con el historial de sus reservas
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [CustomerCouponDto](#customercoupondto)[]
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `customerId` | path | string | sí |  |
+
+#### `POST /business/reservations/{id}/coupon-redemption`
+
+Redimir un bono al cobrar la reserva en persona
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [CouponRedemptionDto](#couponredemptiondto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`RedeemCouponDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `cardId` | string (uuid) | sí |  |
+| `courts` | number | no | Canchas a regalar, solo en cancha gratis; sin valor, todas las de la reserva. · mín. 1 Ej.: `2` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "cardId": "{{cardId}}",
+  "courts": 2
+}
+```
+
+</details>
+
 ### business / suppliers
 
 #### `GET /business/suppliers`
@@ -1874,8 +2544,8 @@ Entrada de mercancía (suma al stock)
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
 | `productId` | string (uuid) | sí |  |
-| `quantity` | number | sí | Unidades que entran. · mín. 1, máx. 100000 Ej.: `24` |
-| `unitCost` | number | no | Costo por unidad (opcional). · mín. 0, máx. 100000000 Ej.: `3200` |
+| `quantity` | number | sí | Cantidad que entra, en la unidad de presentación del producto. · mín. 0.001, máx. 100000 Ej.: `24` |
+| `unitCost` | number | sí | Costo por unidad: recalcula el costo promedio ponderado del producto. · mín. 0, máx. 100000000 Ej.: `3200` |
 | `supplierId` | string (uuid) | no |  |
 | `note` | string | no | hasta 200 caracteres |
 
@@ -1904,14 +2574,16 @@ Ajuste por conteo físico (deja el stock en ese valor)
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
+| `reasonType` | `CONTEO` \| `ROTURA` \| `VENCIDO` \| `ROBO` \| `CONSUMO_INTERNO` \| `CORTESIA` \| `OTRO` | no | Motivo del ajuste; sin enviarlo se toma CONTEO (compatibilidad). Ej.: `"ROTURA"` |
 | `productId` | string (uuid) | sí |  |
-| `stock` | number | sí | Unidades que hay de verdad (conteo físico). · mín. 0, máx. 100000 Ej.: `18` |
-| `reason` | string | sí | 2+ caracteres, hasta 200 caracteres |
+| `stock` | number | sí | Cantidad que hay de verdad (conteo físico), en la unidad del producto. · mín. 0, máx. 100000 Ej.: `18` |
+| `reason` | string | sí | Detalle libre del ajuste. · 2+ caracteres, hasta 200 caracteres |
 
 <details><summary>Ejemplo</summary>
 
 ```json
 {
+  "reasonType": "ROTURA",
   "productId": "{{productId}}",
   "stock": 18,
   "reason": "El cliente pidió cancelar"
@@ -1919,6 +2591,64 @@ Ajuste por conteo físico (deja el stock en ese valor)
 ```
 
 </details>
+
+#### `GET /business/inventory/variation`
+
+Variación de existencias por producto en un rango de fechas
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [InventoryVariationDto](#inventoryvariationdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `from` | query | string | sí | Inicio del rango (incluido). Ej.: `2026-11-01` |
+| `to` | query | string | sí | Fin del rango (incluido). Ej.: `2026-11-30` |
+| `productId` | query | string (uuid) | no |  |
+
+#### `GET /business/inventory/valuation`
+
+Valorización del inventario: costo y venta por producto
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [InventoryValuationDto](#inventoryvaluationdto)
+
+#### `GET /business/inventory/report`
+
+Descarga el informe de saldo o de valoración del inventario (PDF o Excel)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · —
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `type` | query | `balance` \| `valuation` | sí | balance = saldo (cuánto hay); valuation = valoración (cuánto cuesta). |
+| `format` | query | `pdf` \| `xlsx` | no | Por defecto pdf. · por defecto `pdf` |
+| `includeSalePrice` | query | boolean | no | Solo en valoración: suma precio de venta y valor total a precio de venta. · por defecto `false` |
+
+#### `GET /business/inventory/import/template`
+
+Plantilla de Excel para cargar productos nuevos (con listas de unidades y categorías)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · —
+
+#### `POST /business/inventory/import/preview`
+
+Revisa un Excel de productos nuevos sin guardar nada: filas válidas y errores
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [InventoryImportPreviewDto](#inventoryimportpreviewdto)
+
+**Body** `multipart/form-data`: campo `image` (archivo JPG o PNG, máx. 4 MB).
+
+#### `POST /business/inventory/import`
+
+Crea los productos nuevos de un Excel; lo que trae cantidad entra como entrada de mercancía. Todo o nada
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [InventoryImportResultDto](#inventoryimportresultdto)
+
+**Body** `multipart/form-data`: campo `image` (archivo JPG o PNG, máx. 4 MB).
 
 #### `GET /business/inventory/movements`
 
@@ -1933,6 +2663,316 @@ Historial de existencias (más recientes primero)
 | `pageSize` | query | number | no | mín. 1, máx. 100, por defecto `20` |
 | `search` | query | string | no | Texto a buscar (nombre, email, teléfono…). · hasta 100 caracteres |
 | `productId` | query | string (uuid) | no |  |
+
+### business / inventory / counts
+
+#### `POST /business/inventory/counts`
+
+Inicia un conteo físico: congela el stock de los productos con control (uno abierto a la vez)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [StockCountDetailDto](#stockcountdetaildto)
+
+**Body** `application/json`
+
+**`StartStockCountDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `name` | string | no | Nombre del conteo. · hasta 100 caracteres Ej.: `"Cierre de diciembre"` |
+| `note` | string | no | hasta 300 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "name": "Cierre de diciembre"
+}
+```
+
+</details>
+
+#### `GET /business/inventory/counts`
+
+Historial de conteos (más recientes primero)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · —
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `status` | query | `ABIERTO` \| `APROBADO` \| `CANCELADO` | no |  |
+| `page` | query | number | no | mín. 1, por defecto `1` |
+| `pageSize` | query | number | no | mín. 1, máx. 100, por defecto `20` |
+| `search` | query | string | no | Texto a buscar (nombre, email, teléfono…). · hasta 100 caracteres |
+
+#### `GET /business/inventory/counts/{id}`
+
+Detalle del conteo: productos, contados y diferencias
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [StockCountDetailDto](#stockcountdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+#### `PATCH /business/inventory/counts/{id}/items`
+
+Guarda lo contado (puede ser por partes); no cambia el stock
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [StockCountDetailDto](#stockcountdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`SaveStockCountDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `items` | StockCountLineInputDto[] | sí | 1+ elementos |
+
+**`StockCountLineInputDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `countedStock` | number | sí | Lo que se contó, en la unidad del producto. null deja el producto sin contar. · mín. 0, máx. 100000 Ej.: `18` |
+| `productId` | string (uuid) | sí |  |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "items": [
+    {
+      "countedStock": 18,
+      "productId": "{{productId}}"
+    }
+  ]
+}
+```
+
+</details>
+
+#### `POST /business/inventory/counts/{id}/approve`
+
+Aprueba el conteo: aplica las diferencias de los contados al stock como ajustes
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [StockCountDetailDto](#stockcountdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`ApproveStockCountDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `reasonType` | `CONTEO` \| `ROTURA` \| `VENCIDO` \| `ROBO` \| `CONSUMO_INTERNO` \| `CORTESIA` \| `OTRO` | no | Motivo con el que quedan los ajustes. Por defecto CONTEO. |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{}
+```
+
+</details>
+
+#### `POST /business/inventory/counts/{id}/cancel`
+
+Cancela el conteo sin cambiar el stock
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [StockCountDetailDto](#stockcountdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+### business / inventory / purchase-orders
+
+#### `GET /business/inventory/purchase-orders/suggestions`
+
+Productos en o bajo su mínimo con cuánto pedir (descuenta lo ya pedido)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [PurchaseSuggestionDto](#purchasesuggestiondto)[]
+
+#### `POST /business/inventory/purchase-orders`
+
+Crea una orden de compra (queda PENDIENTE)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [PurchaseOrderDetailDto](#purchaseorderdetaildto)
+
+**Body** `application/json`
+
+**`SavePurchaseOrderDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `supplierId` | string (uuid) | no |  |
+| `expectedAt` | string | no | Fecha esperada de llegada. Ej.: `"2026-12-24"` |
+| `note` | string | no | hasta 300 caracteres |
+| `items` | PurchaseOrderLineDto[] | sí | 1+ elementos |
+
+**`PurchaseOrderLineDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `productId` | string (uuid) | sí |  |
+| `quantity` | number | sí | Cantidad que se pide, en la unidad del producto. · mín. 0.001, máx. 100000 Ej.: `24` |
+| `unitCost` | number | sí | Costo pactado por unidad. · mín. 0, máx. 100000000 Ej.: `3200` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "expectedAt": "2026-12-24",
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 24,
+      "unitCost": 3200
+    }
+  ]
+}
+```
+
+</details>
+
+#### `GET /business/inventory/purchase-orders`
+
+Órdenes de compra (más recientes primero)
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · —
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `status` | query | `PENDIENTE` \| `PARCIAL` \| `RECIBIDA` \| `CANCELADA` | no |  |
+| `page` | query | number | no | mín. 1, por defecto `1` |
+| `pageSize` | query | number | no | mín. 1, máx. 100, por defecto `20` |
+| `search` | query | string | no | Texto a buscar (nombre, email, teléfono…). · hasta 100 caracteres |
+
+#### `GET /business/inventory/purchase-orders/{id}`
+
+Detalle de la orden: líneas, recibido y pendiente
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [PurchaseOrderDetailDto](#purchaseorderdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+#### `PUT /business/inventory/purchase-orders/{id}`
+
+Edita la orden (reemplaza sus líneas); solo si todavía no ha recibido nada
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `200` · [PurchaseOrderDetailDto](#purchaseorderdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`SavePurchaseOrderDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `supplierId` | string (uuid) | no |  |
+| `expectedAt` | string | no | Fecha esperada de llegada. Ej.: `"2026-12-24"` |
+| `note` | string | no | hasta 300 caracteres |
+| `items` | PurchaseOrderLineDto[] | sí | 1+ elementos |
+
+**`PurchaseOrderLineDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `productId` | string (uuid) | sí |  |
+| `quantity` | number | sí | Cantidad que se pide, en la unidad del producto. · mín. 0.001, máx. 100000 Ej.: `24` |
+| `unitCost` | number | sí | Costo pactado por unidad. · mín. 0, máx. 100000000 Ej.: `3200` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "expectedAt": "2026-12-24",
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 24,
+      "unitCost": 3200
+    }
+  ]
+}
+```
+
+</details>
+
+#### `POST /business/inventory/purchase-orders/{id}/receive`
+
+Recibe mercancía de la orden (total o parcial): entra al stock como entrada
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [PurchaseOrderDetailDto](#purchaseorderdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`ReceivePurchaseOrderDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `items` | ReceiveLineDto[] | sí | 1+ elementos |
+| `note` | string | no | Nota de la recepción (ej. número de factura). · hasta 200 caracteres |
+
+**`ReceiveLineDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `productId` | string (uuid) | sí |  |
+| `quantity` | number | sí | Cantidad que llegó ahora (no puede pasar de lo pendiente). · mín. 0.001, máx. 100000 Ej.: `12` |
+| `unitCost` | number | no | Costo real por unidad si cambió; sin enviarlo se usa el de la orden. · mín. 0, máx. 100000000 |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 12
+    }
+  ]
+}
+```
+
+</details>
+
+#### `POST /business/inventory/purchase-orders/{id}/cancel`
+
+Cancela lo que falta por llegar; lo ya recibido queda en el stock
+
+- **Acceso:** Bearer token · rol `ADMIN_NEGOCIO`
+- **Respuesta:** `201` · [PurchaseOrderDetailDto](#purchaseorderdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
 
 ### business / account
 
@@ -2017,7 +3057,7 @@ Registro, paso 1: si el celular está libre, le envía el código por SMS
 |---|---|---|---|
 | `fullName` | string | sí | 2+ caracteres, hasta 100 caracteres |
 | `phone` | string | sí | Celular de Colombia; recibe el código por SMS y sirve para ingresar. |
-| `password` | string | sí | Mínimo 8 caracteres. · 8+ caracteres, hasta 72 caracteres |
+| `password` | string | sí | Mínimo 8 caracteres, con letras y números. · 8+ caracteres, hasta 72 caracteres |
 | `acceptDataPolicy` | boolean | sí | Debe ser true: aceptación de la política de tratamiento de datos. |
 
 <details><summary>Ejemplo</summary>
@@ -2048,7 +3088,7 @@ Registro, paso 2: crea la cuenta con el código del SMS o el token de /otp/verif
 |---|---|---|---|
 | `fullName` | string | sí | 2+ caracteres, hasta 100 caracteres |
 | `phone` | string | sí | Celular de Colombia; recibe el código por SMS y sirve para ingresar. |
-| `password` | string | sí | Mínimo 8 caracteres. · 8+ caracteres, hasta 72 caracteres |
+| `password` | string | sí | Mínimo 8 caracteres, con letras y números. · 8+ caracteres, hasta 72 caracteres |
 | `acceptDataPolicy` | boolean | sí | Debe ser true: aceptación de la política de tratamiento de datos. |
 | `code` | string | no |  Ej.: `123456` |
 | `verificationToken` | string | no | hasta 2000 caracteres |
@@ -2106,7 +3146,7 @@ Nueva contraseña con el código del SMS; deja la sesión iniciada
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
 | `phone` | string | sí | Celular de la cuenta. |
-| `password` | string | sí | Contraseña nueva, mínimo 8 caracteres. · 8+ caracteres, hasta 72 caracteres |
+| `password` | string | sí | Contraseña nueva, mínimo 8 caracteres con letras y números. · 8+ caracteres, hasta 72 caracteres |
 | `code` | string | no | Código de 6 dígitos del SMS. Envía esto o `verificationToken`. Ej.: `123456` |
 | `verificationToken` | string | no | Token de POST /public/auth/otp/verify. Envía esto o `code`. · hasta 2000 caracteres |
 
@@ -2416,6 +3456,8 @@ Soltar mi apartado
 | POST | `/admin/catalogs/payment-methods` | Crear un método de pago |
 | GET | `/admin/catalogs/court-surfaces` | Superficies de cancha (incluye inactivas y uso) |
 | POST | `/admin/catalogs/court-surfaces` | Crear una superficie de cancha |
+| GET | `/admin/catalogs/presentation-units` | Unidades de presentación de productos (incluye inactivas y uso) |
+| POST | `/admin/catalogs/presentation-units` | Crear una unidad de presentación |
 | GET | `/admin/notifications/recipients` | Negocios y cuántos navegadores tienen con los avisos activados |
 | GET | `/admin/notifications/broadcasts` | Historial de avisos enviados, con a cuántos llegó y cuántos lo leyeron |
 | POST | `/admin/notifications/images` | Subir la imagen de un aviso (JPG o PNG, máx. 4 MB); devuelve su id para enviarlo en imageId |
@@ -2430,12 +3472,16 @@ Soltar mi apartado
 | GET | `/admin/billing-settings` | Precio del módulo Ventas e inventario |
 | PATCH | `/admin/billing-settings` | Cambiar el precio del módulo Ventas e inventario |
 | GET | `/admin/enums` | Enums fijos del sistema (solo lectura) |
+| GET | `/admin/billing/overview` | Cobros: próximos a cobrar y negocios sin actividad |
+| GET | `/admin/billing/payments/report` | Informe de cobros en PDF con los mismos filtros de la lista de pagos |
+| GET | `/admin/billing/payments` | Pagos de suscripciones registrados |
 | GET | `/admin/security/otp` | Códigos SMS enviados: totales, por día y quién los pide más (por celular y por origen) |
 | GET | `/admin/security/audit` | Auditoría: acciones del super admin y eventos de seguridad, del más reciente al más antiguo |
 | GET | `/admin/security/audit/actions` | Acciones que se registran, con su categoría y etiqueta (para filtros) |
 | PATCH | `/admin/catalogs/amenities/{id}` | Editar o (des)activar un servicio |
 | PATCH | `/admin/catalogs/payment-methods/{id}` | Editar o (des)activar un método de pago |
 | PATCH | `/admin/catalogs/court-surfaces/{id}` | Editar o (des)activar una superficie de cancha |
+| PATCH | `/admin/catalogs/presentation-units/{id}` | Editar o (des)activar una unidad de presentación |
 | DELETE | `/admin/notifications/images/{id}` | Quitar una imagen subida que todavía no se usó en ningún aviso |
 | GET | `/admin/clients/{id}/dashboard` | Métricas del negocio en un período: reservas, ingresos, ocupación, días y horas con más movimiento, top 5 clientes, métodos de pago y deportes |
 | GET | `/admin/clients/{id}/online-booking` | Link público de reservas del cliente |
@@ -2444,6 +3490,8 @@ Soltar mi apartado
 | PATCH | `/admin/clients/{id}` | Actualizar datos generales o ubicación del cliente |
 | DELETE | `/admin/clients/{id}` | Eliminar el cliente de forma definitiva (negocio, canchas, reservas, pagos y la cuenta del responsable) |
 | PATCH | `/admin/clients/{id}/owner` | Editar nombre, correo o celular del responsable del cliente |
+| GET | `/admin/clients/{id}/data-counts` | Cuántos registros borraría la limpieza de datos del cliente |
+| POST | `/admin/clients/{id}/wipe-data` | Limpiar los datos del negocio: reservas, pagos, ventas, caja, inventario, cupones y clientes |
 | PUT | `/admin/clients/{id}/image` | Subir o reemplazar el logo/foto de portada del cliente (negocio) |
 | DELETE | `/admin/clients/{id}/image` | Eliminar el logo/foto de portada del cliente (negocio) |
 | POST | `/admin/clients/{id}/photos` | Agregar una foto al negocio del cliente (hasta 5) |
@@ -2457,8 +3505,14 @@ Soltar mi apartado
 | GET | `/admin/clients/{id}/refunds` | Devoluciones del negocio |
 | PATCH | `/admin/clients/{id}/modules` | Activar o desactivar módulos del cliente (Ventas y caja) |
 | PATCH | `/admin/clients/{id}/subscription` | Cambiar el plan o activar/suspender al cliente |
+| POST | `/admin/clients/{id}/custom-plan` | Asignar un plan a medida (canchas y precio elegidos a mano, fuera del catálogo) |
+| GET | `/admin/users/{id}/activity` | Actividad de un jugador: reservas, consumos, bonos, sedes y favoritos |
 | PATCH | `/admin/plans/{id}` | Editar un plan |
 | DELETE | `/admin/plans/{id}` | Eliminar un plan sin clientes |
+| GET | `/admin/clients/{id}/payment-quote` | Cuánto corresponde cobrar al cliente por N meses (plan, canchas, módulo, descuento y total) |
+| GET | `/admin/clients/{id}/payments` | Pagos de suscripción de un cliente |
+| POST | `/admin/clients/{id}/payments` | Registra un pago de suscripción y renueva el plan |
+| POST | `/admin/clients/{id}/support-access` | Entrar como el negocio: enlace de acceso de soporte que vence en 30 minutos |
 | GET | `/admin/users/{id}/ban-preview` | Antes de bloquear: a quién y cuántas reservas futuras se cancelarían |
 | POST | `/admin/users/{id}/ban` | Bloquear una cuenta (jugador o negocio): no puede ingresar y sus sesiones dejan de valer |
 | DELETE | `/admin/users/{id}/ban` | Desbloquear una cuenta |
@@ -2584,6 +3638,43 @@ Crear una superficie de cancha
 
 </details>
 
+#### `GET /admin/catalogs/presentation-units`
+
+Unidades de presentación de productos (incluye inactivas y uso)
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [AdminPresentationUnitDto](#adminpresentationunitdto)[]
+
+#### `POST /admin/catalogs/presentation-units`
+
+Crear una unidad de presentación
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `201` · [PresentationUnitDto](#presentationunitdto)
+
+**Body** `application/json`
+
+**`CreatePresentationUnitDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `code` | string | sí |  Ej.: `"PISCINA"` |
+| `name` | string | sí | Nombre visible en la app. · 2+ caracteres, hasta 60 caracteres Ej.: `"Piscina"` |
+| `sortOrder` | number | no | mín. 0, máx. 999 |
+| `abbreviation` | string | sí | Símbolo corto que sale en listas e informes. · 1+ caracteres, hasta 10 caracteres Ej.: `"kg"` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "code": "PISCINA",
+  "name": "Piscina",
+  "abbreviation": "kg"
+}
+```
+
+</details>
+
 #### `PATCH /admin/catalogs/amenities/{id}`
 
 Editar o (des)activar un servicio
@@ -2668,6 +3759,38 @@ Editar o (des)activar una superficie de cancha
 | `sortOrder` | number | no | mín. 0, máx. 999 |
 | `sports` | `FUTBOL` \| `PADEL` \| `BALONCESTO` \| `VOLEIBOL`[] | no |  |
 | `active` | boolean | no |  |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "name": "Piscina"
+}
+```
+
+</details>
+
+#### `PATCH /admin/catalogs/presentation-units/{id}`
+
+Editar o (des)activar una unidad de presentación
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [PresentationUnitDto](#presentationunitdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`UpdatePresentationUnitDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `name` | string | no | Nombre visible en la app. · 2+ caracteres, hasta 60 caracteres Ej.: `"Piscina"` |
+| `sortOrder` | number | no | mín. 0, máx. 999 |
+| `active` | boolean | no |  |
+| `abbreviation` | string | no | 1+ caracteres, hasta 10 caracteres |
 
 <details><summary>Ejemplo</summary>
 
@@ -2791,7 +3914,7 @@ Crear un cliente: usuario de negocio + negocio + plan
 |---|---|---|---|
 | `fullName` | string | sí | Nombre del administrador del negocio. · 2+ caracteres, hasta 100 caracteres |
 | `email` | string (email) | sí |  Ej.: `"contacto@golazo.co"` |
-| `password` | string | sí | Contraseña inicial (mín. 8). · 8+ caracteres, hasta 72 caracteres |
+| `password` | string | sí | Contraseña inicial (mín. 8, con letras y números). · 8+ caracteres, hasta 72 caracteres |
 | `phone` | string | no | hasta 20 caracteres Ej.: `3001234567` |
 | `businessName` | string | sí |  |
 | `address` | string | sí | 3+ caracteres, hasta 200 caracteres |
@@ -2799,6 +3922,7 @@ Crear un cliente: usuario de negocio + negocio + plan
 | `cityId` | string (uuid) | sí | Ciudad del negocio (GET /catalogs/departments/:id/cities); de ella sale el departamento. |
 | `planId` | string (uuid) | sí |  |
 | `courts` | number | no | Canchas contratadas, solo en un plan por canchas (1 si no se indica). · mín. 1, máx. 20 Ej.: `3` |
+| `months` | number | no | Meses contratados (1 a 36), solo en un plan de pago. Por defecto 1. · mín. 1, máx. 36 Ej.: `3` |
 
 <details><summary>Ejemplo</summary>
 
@@ -2813,7 +3937,8 @@ Crear un cliente: usuario de negocio + negocio + plan
   "neighborhood": "<neighborhood>",
   "cityId": "{{cityId}}",
   "planId": "{{planId}}",
-  "courts": 3
+  "courts": 3,
+  "months": 3
 }
 ```
 
@@ -2829,7 +3954,11 @@ Listado de usuarios
 | Parámetro | En | Tipo | Obligatorio | Notas |
 |---|---|---|---|---|
 | `role` | query | `SUPER_ADMIN` \| `ADMIN_NEGOCIO` \| `JUGADOR` | no |  |
+| `activity` | query | `with_reservations` \| `without_reservations` \| `with_coupons` \| `with_consumptions` \| `inactive` | no | Filtra jugadores por su actividad (fuerza role=JUGADOR). |
+| `origin` | query | `SELF` \| `BUSINESS` | no | Solo jugadores creados por ellos mismos (SELF) o por un negocio (BUSINESS); fuerza role=JUGADOR. |
+| `sort` | query | `recent` \| `reservations` \| `paid` \| `last_activity` | no | Orden del listado; cualquiera distinto de `recent` fuerza role=JUGADOR. |
 | `banned` | query | boolean | no | true = solo cuentas bloqueadas; false = solo activas. |
+| `inactiveDays` | query | number | no | Días sin ingresar ni reservar para el filtro `inactive` (30 por defecto). · mín. 1, máx. 730, por defecto `30` |
 | `page` | query | number | no | mín. 1, por defecto `1` |
 | `pageSize` | query | number | no | mín. 1, máx. 100, por defecto `20` |
 | `search` | query | string | no | Texto a buscar (nombre, email, teléfono…). · hasta 100 caracteres |
@@ -2885,6 +4014,7 @@ Crear un plan
 | `monthlyPrice` | number | sí | Precio mensual en COP. · mín. 0, máx. 100000000 Ej.: `179000` |
 | `courtLimit` | number | sí | Canchas activas permitidas. · mín. 1, máx. 500 Ej.: `8` |
 | `benefits` | PlanBenefitInputDto[] | sí |  |
+| `isCustom` | boolean | no | Uso interno: lo marca el panel al crear un negocio nuevo con plan a medida (nunca lo manda el formulario de "Nuevo plan" del catálogo). |
 
 **`PlanBenefitInputDto`**
 
@@ -2949,6 +4079,48 @@ Enums fijos del sistema (solo lectura)
 
 - **Acceso:** Bearer token · rol `SUPER_ADMIN`
 - **Respuesta:** `200` · [SystemEnumDto](#systemenumdto)[]
+
+#### `GET /admin/billing/overview`
+
+Cobros: próximos a cobrar y negocios sin actividad
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [BillingOverviewDto](#billingoverviewdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `dueDays` | query | number | no | Días hacia adelante para los próximos a cobrar. · mín. 1, máx. 90, por defecto `7` |
+| `inactiveDays` | query | number | no | Días sin actividad para marcar un negocio como en riesgo. · mín. 1, máx. 365, por defecto `14` |
+
+#### `GET /admin/billing/payments/report`
+
+Informe de cobros en PDF con los mismos filtros de la lista de pagos
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · —
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `method` | query | `TRANSFERENCIA` \| `EFECTIVO` \| `NEQUI` \| `DAVIPLATA` \| `BRE_B` | no |  |
+| `from` | query | string | no | Desde este día (AAAA-MM-DD, hora de Colombia). · patrón `^\d{4}-\d{2}-\d{2}$` |
+| `to` | query | string | no | Hasta este día (AAAA-MM-DD), inclusive. · patrón `^\d{4}-\d{2}-\d{2}$` |
+| `search` | query | string | no | hasta 100 caracteres |
+
+#### `GET /admin/billing/payments`
+
+Pagos de suscripciones registrados
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [SubscriptionPaymentPageDto](#subscriptionpaymentpagedto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `method` | query | `TRANSFERENCIA` \| `EFECTIVO` \| `NEQUI` \| `DAVIPLATA` \| `BRE_B` | no |  |
+| `from` | query | string | no | Desde esta fecha (AAAA-MM-DD). |
+| `to` | query | string | no | Hasta esta fecha (AAAA-MM-DD), inclusive. |
+| `page` | query | number | no | mín. 1, por defecto `1` |
+| `pageSize` | query | number | no | mín. 1, máx. 100, por defecto `20` |
+| `search` | query | string | no | Texto a buscar (nombre, email, teléfono…). · hasta 100 caracteres |
 
 #### `GET /admin/clients/{id}/dashboard`
 
@@ -3087,6 +4259,46 @@ Editar nombre, correo o celular del responsable del cliente
 
 ```json
 {}
+```
+
+</details>
+
+#### `GET /admin/clients/{id}/data-counts`
+
+Cuántos registros borraría la limpieza de datos del cliente
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [ClientDataCountsDto](#clientdatacountsdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+#### `POST /admin/clients/{id}/wipe-data`
+
+Limpiar los datos del negocio: reservas, pagos, ventas, caja, inventario, cupones y clientes
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [ClientDataCountsDto](#clientdatacountsdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`WipeClientDataDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `confirmName` | string | sí | Nombre del negocio, escrito por quien confirma la limpieza. · hasta 200 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "confirmName": "<confirmName>"
+}
 ```
 
 </details>
@@ -3386,19 +4598,68 @@ Cambiar el plan o activar/suspender al cliente
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
+| `discountType` | `PERCENT` \| `AMOUNT` | no | Descuento sobre el total mensual (plan + módulos). `PERCENT` (1 a 100) o `AMOUNT` (COP al mes) junto con discountValue; `null` lo quita. Cambiar de plan lo borra, salvo que se indique uno nuevo en la misma petición. |
 | `planId` | string (uuid) | no |  |
 | `courts` | number | no | Canchas contratadas, solo en un plan por canchas. · mín. 1, máx. 20 Ej.: `3` |
+| `months` | number | no | Meses contratados (1 a 36), solo en un plan de pago. Con planId asigna ese plan por esos meses; sin planId renueva el actual: suma los meses a su fecha de vencimiento si aún está vigente, o desde hoy si ya venció. · mín. 1, máx. 36 Ej.: `3` |
+| `discountValue` | number | no | Porcentaje (1 a 100) o pesos al mes, según discountType. · mín. 1, máx. 100000000 Ej.: `10` |
+| `discountReason` | string | no | Motivo del descuento, solo visible en el panel admin. · hasta 120 caracteres Ej.: `"Cliente fundador"` |
 | `isActive` | boolean | no |  |
 
 <details><summary>Ejemplo</summary>
 
 ```json
 {
-  "courts": 3
+  "courts": 3,
+  "months": 3,
+  "discountValue": 10,
+  "discountReason": "Cliente fundador"
 }
 ```
 
 </details>
+
+#### `POST /admin/clients/{id}/custom-plan`
+
+Asignar un plan a medida (canchas y precio elegidos a mano, fuera del catálogo)
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `201` · [ClientDto](#clientdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`AssignCustomPlanDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `courtLimit` | number | sí | Canchas contratadas a medida. · mín. 1, máx. 500 Ej.: `20` |
+| `monthlyPrice` | number | sí | Precio mensual total en COP, ya negociado. · mín. 0, máx. 100000000 Ej.: `350000` |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "courtLimit": 20,
+  "monthlyPrice": 350000
+}
+```
+
+</details>
+
+#### `GET /admin/users/{id}/activity`
+
+Actividad de un jugador: reservas, consumos, bonos, sedes y favoritos
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [PlayerDetailDto](#playerdetaildto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
 
 #### `PATCH /admin/plans/{id}`
 
@@ -3421,6 +4682,7 @@ Editar un plan
 | `monthlyPrice` | number | no | Precio mensual en COP. · mín. 0, máx. 100000000 Ej.: `179000` |
 | `courtLimit` | number | no | Canchas activas permitidas. · mín. 1, máx. 500 Ej.: `8` |
 | `benefits` | PlanBenefitInputDto[] | no |  |
+| `isCustom` | boolean | no | Uso interno: lo marca el panel al crear un negocio nuevo con plan a medida (nunca lo manda el formulario de "Nuevo plan" del catálogo). |
 | `courtPrices` | number[] | no | Tabla completa de un plan por canchas, en COP: la posición 0 es 1 cancha. |
 
 **`PlanBenefitInputDto`**
@@ -3448,6 +4710,80 @@ Eliminar un plan sin clientes
 
 - **Acceso:** Bearer token · rol `SUPER_ADMIN`
 - **Respuesta:** `204` · sin contenido
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+#### `GET /admin/clients/{id}/payment-quote`
+
+Cuánto corresponde cobrar al cliente por N meses (plan, canchas, módulo, descuento y total)
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [PaymentQuoteDto](#paymentquotedto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+| `months` | query | number | no | Meses a cobrar (1 a 36). Por defecto 1. · mín. 1, máx. 36, por defecto `1` |
+| `planId` | query | string (uuid) | no | Plan a cobrar, si cambia o aún no tiene uno de pago. |
+| `courts` | query | number | no | Canchas, solo en un plan por canchas. · mín. 1, máx. 20 |
+
+#### `GET /admin/clients/{id}/payments`
+
+Pagos de suscripción de un cliente
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [SubscriptionPaymentDto](#subscriptionpaymentdto)[]
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+#### `POST /admin/clients/{id}/payments`
+
+Registra un pago de suscripción y renueva el plan
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `201` · [SubscriptionPaymentDto](#subscriptionpaymentdto)
+
+| Parámetro | En | Tipo | Obligatorio | Notas |
+|---|---|---|---|---|
+| `id` | path | string | sí |  |
+
+**Body** `application/json`
+
+**`RegisterPaymentDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `method` | `TRANSFERENCIA` \| `EFECTIVO` \| `NEQUI` \| `DAVIPLATA` \| `BRE_B` | sí |  |
+| `amount` | number | sí | Lo que pagó el cliente, en COP. · mín. 0, máx. 1000000000 Ej.: `89999` |
+| `account` | string | no | Cuenta, llave o billetera de Mi Cancha que recibió el pago. Obligatoria si no es efectivo. · hasta 120 caracteres |
+| `reference` | string | no | Referencia o número de comprobante. Obligatoria si no es efectivo. · hasta 120 caracteres |
+| `paidAt` | string | no | Cuándo se recibió el dinero (por defecto, ahora). |
+| `months` | number | no | Meses que cubre el pago (1 a 36). Por defecto 1. · mín. 1, máx. 36 |
+| `planId` | string (uuid) | no | Plan que paga, si cambia o aún no tiene uno de pago. Sin él se renueva el actual. |
+| `courts` | number | no | Canchas contratadas, solo en un plan por canchas. · mín. 1, máx. 20 |
+| `note` | string | no | hasta 300 caracteres |
+
+<details><summary>Ejemplo</summary>
+
+```json
+{
+  "method": "TRANSFERENCIA",
+  "amount": 89999
+}
+```
+
+</details>
+
+#### `POST /admin/clients/{id}/support-access`
+
+Entrar como el negocio: enlace de acceso de soporte que vence en 30 minutos
+
+- **Acceso:** Bearer token · rol `SUPER_ADMIN`
+- **Respuesta:** `200` · [SupportAccessDto](#supportaccessdto)
 
 | Parámetro | En | Tipo | Obligatorio | Notas |
 |---|---|---|---|---|
@@ -3821,6 +5157,20 @@ Imagen de un cupón (pública)
 | `requiresReference` | boolean | sí |  |
 | `usageCount` | number | sí | Pagos registrados con este método. |
 
+<a id="adminpresentationunitdto"></a>
+
+**`AdminPresentationUnitDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `code` | string | sí |  |
+| `name` | string | sí |  |
+| `active` | boolean | sí |  |
+| `sortOrder` | number | sí |  |
+| `abbreviation` | string | sí | Símbolo corto (und, L, kg…). |
+| `usageCount` | number | sí | Productos que la usan. |
+
 <a id="adminprofiledto"></a>
 
 **`AdminProfileDto`**
@@ -3840,6 +5190,8 @@ Imagen de un cupón (pública)
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
 | `role` | `SUPER_ADMIN` \| `ADMIN_NEGOCIO` \| `JUGADOR` | sí |  |
+| `origin` | `SELF` \| `BUSINESS` | sí | Quién creó la cuenta del jugador; null en negocios, super admins o sin dato. |
+| `activity` | [PlayerActivityDto](#playeractivitydto) | sí | Actividad del jugador; null en negocios y super admins. |
 | `id` | string | sí |  |
 | `displayName` | string | sí |  |
 | `email` | string | sí |  |
@@ -3850,6 +5202,7 @@ Imagen de un cupón (pública)
 | `authProviders` | string[] | sí | Formas de iniciar sesión: password, google, apple. |
 | `bannedAt` | string (date-time) | sí | Cuándo se bloqueó la cuenta; null si está activa. |
 | `bannedReason` | string | sí |  |
+| `createdByBusinessName` | string | sí | Negocio que la creó (origin = BUSINESS), si aún existe. |
 
 <a id="amenitydto"></a>
 
@@ -3910,6 +5263,7 @@ Imagen de un cupón (pública)
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
 | `accessToken` | string | sí |  |
+| `refreshToken` | string | sí | De un solo uso: cámbialo por uno nuevo en POST /auth/refresh antes de que venza el access token. |
 | `user` | [AuthUserDto](#authuserdto) | sí |  |
 
 <a id="authuserdto"></a>
@@ -3921,6 +5275,7 @@ Imagen de un cupón (pública)
 | `role` | `SUPER_ADMIN` \| `ADMIN_NEGOCIO` \| `JUGADOR` | sí |  |
 | `id` | string | sí |  |
 | `displayName` | string | sí |  |
+| `mfaEnabled` | boolean | sí | Solo importa para SUPER_ADMIN: si tiene MFA activado. |
 
 <a id="availabilitycourtdto"></a>
 
@@ -3978,6 +5333,16 @@ Imagen de un cupón (pública)
 | `cancelledReservations` | number | sí | Reservas que se cancelaron al bloquear (0 si no se pidió cancelarlas). |
 | `failedCancellations` | number | sí | Reservas que se quisieron cancelar y no se pudo; revisar a mano. |
 
+<a id="billingoverviewdto"></a>
+
+**`BillingOverviewDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `summary` | [BillingSummaryDto](#billingsummarydto) | sí |  |
+| `upcoming` | [DueClientDto](#dueclientdto)[] | sí |  |
+| `inactive` | [InactiveClientDto](#inactiveclientdto)[] | sí |  |
+
 <a id="billingsettingsdto"></a>
 
 **`BillingSettingsDto`**
@@ -3986,6 +5351,20 @@ Imagen de un cupón (pública)
 |---|---|---|---|
 | `salesModuleClients` | number | sí | Negocios con el módulo activo. |
 | `salesModulePrice` | number | sí | Precio mensual en COP del módulo Ventas e inventario; 0 = sin precio. · mín. 0, máx. 100000000 Ej.: `50000` |
+
+<a id="billingsummarydto"></a>
+
+**`BillingSummaryDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `dueSoon` | number | sí |  |
+| `inGrace` | number | sí |  |
+| `expired` | number | sí |  |
+| `trialEnding` | number | sí |  |
+| `inactive` | number | sí |  |
+| `collectedThisMonth` | number | sí | Lo cobrado en el mes en curso, en COP. |
+| `expectedDue` | number | sí | Lo que se espera cobrar de los que vencen en el rango, en COP. |
 
 <a id="bookinglinkdto"></a>
 
@@ -4139,6 +5518,20 @@ Imagen de un cupón (pública)
 | `session` | [CashSessionDto](#cashsessiondto) | sí | Caja abierta con sus totales hasta ahora, o null. |
 | `lastClosed` | [CashSessionDto](#cashsessiondto) | sí | Último cierre (para sugerir la base de la próxima apertura). |
 
+<a id="cashcutdto"></a>
+
+**`CashCutDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `expectedCash` | number | sí | Efectivo esperado en el momento del corte. |
+| `countedCash` | number | sí |  |
+| `difference` | number | sí | countedCash - expectedCash; negativo = faltante. |
+| `note` | string | sí |  |
+| `createdAt` | string (date-time) | sí |  |
+| `createdByName` | string | sí |  |
+
 <a id="cashexpensedto"></a>
 
 **`CashExpenseDto`**
@@ -4156,6 +5549,27 @@ Imagen de un cupón (pública)
 | `createdByName` | string | sí |  |
 | `voidedAt` | string (date-time) | sí |  |
 | `voidReason` | string | sí |  |
+
+<a id="cashlimitdto"></a>
+
+**`CashLimitDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `status` | [CashLimitStatusDto](#cashlimitstatusdto) | no | null si no hay tope o no hay una caja abierta que medir. |
+| `limit` | number | sí | Tope configurado; null = sin tope. |
+| `warnPercent` | number | sí |  |
+
+<a id="cashlimitstatusdto"></a>
+
+**`CashLimitStatusDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `level` | `OK` \| `WARNING` \| `REACHED` | sí |  |
+| `cash` | number | sí | Efectivo que hay hoy en esa caja o turno. |
+| `percent` | number | sí | cash / limit en %, redondeado (puede pasar de 100). |
+| `remaining` | number | sí | Cuánto falta para el tope (0 si ya llegó). |
 
 <a id="cashmethoddto"></a>
 
@@ -4183,6 +5597,27 @@ Imagen de un cupón (pública)
 | `voidedAt` | string (date-time) | sí |  |
 | `voidReason` | string | sí |  |
 
+<a id="cashregistercurrentdto"></a>
+
+**`CashRegisterCurrentDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `activeShift` | [CashShiftDto](#cashshiftdto) | sí | El turno que hay abierto en esa caja ahora, o null si está cerrada o sin nadie. |
+| `register` | [CashRegisterDto](#cashregisterdto) | sí |  |
+| `waitingForPickup` | boolean | sí | true si la caja está abierta pero nadie tiene el turno (alguien hizo un cierre parcial). |
+
+<a id="cashregisterdto"></a>
+
+**`CashRegisterDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `name` | string | sí |  |
+| `isActive` | boolean | sí |  |
+| `open` | boolean | sí | true si tiene una caja abierta ahora mismo. |
+
 <a id="cashsessiondto"></a>
 
 **`CashSessionDto`**
@@ -4192,6 +5627,7 @@ Imagen de un cupón (pública)
 | `methods` | [CashMethodDto](#cashmethoddto)[] | sí | Pagos aprobados del turno por método (de mayor a menor). |
 | `expenses` | [CashExpenseDto](#cashexpensedto)[] | sí | Pagos a proveedores del turno (también los anulados), más recientes primero. |
 | `movements` | [CashMovementDto](#cashmovementdto)[] | sí | Ingresos y retiros manuales de efectivo (también los anulados), más recientes primero. |
+| `cuts` | [CashCutDto](#cashcutdto)[] | sí | Cortes parciales hechos con la caja abierta, más recientes primero. |
 | `id` | string | sí |  |
 | `openingCash` | number | sí |  |
 | `openingNote` | string | sí |  |
@@ -4209,6 +5645,67 @@ Imagen de un cupón (pública)
 | `cashInTotal` | number | sí | Ingresos manuales sin anular (suman al esperado). |
 | `cashOutTotal` | number | sí | Retiros sin anular (restan al esperado). |
 | `businessName` | string | sí | Nombre del negocio (para el comprobante). |
+
+<a id="cashshiftdto"></a>
+
+**`CashShiftDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `closeType` | `PARCIAL` \| `FINAL` | sí |  |
+| `methods` | [CashMethodDto](#cashmethoddto)[] | sí | Cobrado por método en este turno (de mayor a menor), hasta ahora o al cerrarlo. |
+| `expenses` | [CashShiftExpenseDto](#cashshiftexpensedto)[] | sí |  |
+| `movements` | [CashShiftMovementDto](#cashshiftmovementdto)[] | sí |  |
+| `id` | string | sí |  |
+| `sessionId` | string | sí |  |
+| `registerId` | string | sí |  |
+| `registerName` | string | sí |  |
+| `employeeName` | string | sí |  |
+| `openingCash` | number | sí |  |
+| `openedAt` | string (date-time) | sí |  |
+| `closedAt` | string (date-time) | sí |  |
+| `note` | string | sí |  |
+| `collected` | number | sí |  |
+| `expectedCash` | number | sí | Base + cobrado en efectivo + ingresos − pagos en efectivo − retiros. |
+| `countedCash` | number | sí |  |
+| `difference` | number | sí | countedCash - expectedCash; negativo = faltante. |
+| `expensesTotal` | number | sí |  |
+| `cashExpensesTotal` | number | sí |  |
+| `cashInTotal` | number | sí |  |
+| `cashOutTotal` | number | sí |  |
+
+<a id="cashshiftexpensedto"></a>
+
+**`CashShiftExpenseDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `supplierId` | string | sí |  |
+| `supplierName` | string | sí |  |
+| `amount` | number | sí |  |
+| `method` | string | sí |  |
+| `methodName` | string | sí |  |
+| `concept` | string | sí |  |
+| `createdAt` | string (date-time) | sí |  |
+| `createdByName` | string | sí |  |
+| `voidedAt` | string (date-time) | sí |  |
+| `voidReason` | string | sí |  |
+
+<a id="cashshiftmovementdto"></a>
+
+**`CashShiftMovementDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `type` | `INGRESO` \| `RETIRO` | sí |  |
+| `id` | string | sí |  |
+| `amount` | number | sí |  |
+| `reason` | string | sí |  |
+| `createdAt` | string (date-time) | sí |  |
+| `createdByName` | string | sí |  |
+| `voidedAt` | string (date-time) | sí |  |
+| `voidReason` | string | sí |  |
 
 <a id="catalogrefdto"></a>
 
@@ -4228,6 +5725,7 @@ Imagen de un cupón (pública)
 | `amenities` | [AmenityDto](#amenitydto)[] | sí |  |
 | `paymentMethods` | [PaymentMethodDto](#paymentmethoddto)[] | sí |  |
 | `courtSurfaces` | [CourtSurfaceDto](#courtsurfacedto)[] | sí |  |
+| `presentationUnits` | [PresentationUnitDto](#presentationunitdto)[] | sí | Unidades de presentación de los productos (unidad, litro, kg…). |
 
 <a id="citydto"></a>
 
@@ -4263,6 +5761,25 @@ Imagen de un cupón (pública)
 | `basePricePerHour` | number | sí |  |
 | `isActive` | boolean | sí |  |
 | `isComplete` | boolean | sí | Tiene las 3 fotos obligatorias. |
+
+<a id="clientdatacountsdto"></a>
+
+**`ClientDataCountsDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `reservations` | number | sí |  |
+| `upcomingReservations` | number | sí | De las anteriores, las que aún no se han jugado. |
+| `payments` | number | sí |  |
+| `refunds` | number | sí |  |
+| `sales` | number | sí |  |
+| `products` | number | sí |  |
+| `stockMovements` | number | sí |  |
+| `suppliers` | number | sí |  |
+| `cashSessions` | number | sí |  |
+| `coupons` | number | sí |  |
+| `couponCards` | number | sí |  |
+| `customers` | number | sí |  |
 
 <a id="clientdetaildto"></a>
 
@@ -4307,9 +5824,14 @@ Imagen de un cupón (pública)
 | `owner` | object | sí |  |
 | `plan` | object | sí |  |
 | `salesModulePrice` | number | sí | Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra. |
-| `totalMonthlyPrice` | number | sí | Total a pagar al mes en COP: plan + módulos. |
+| `discountAmount` | number | sí | Descuento aplicado al mes en COP (0 si no hay). |
+| `totalMonthlyPrice` | number | sí | Total a pagar al mes en COP: plan + módulos − descuento. |
 | `subscriptionActive` | boolean | sí | false si el cliente está suspendido (aparte de si su prueba venció: ver trialExpired). |
 | `nextPayment` | string (date-time) | sí |  |
+| `planDaysLeft` | number | sí | Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba. |
+| `inGrace` | boolean | sí | Venció pero sigue operando 3 días de gracia. |
+| `graceEndsAt` | string (date-time) | sí |  |
+| `planExpired` | boolean | sí | Venció y pasó la gracia: solo consulta hasta renovar. |
 | `trialEndsAt` | string (date-time) | sí | Fin de la prueba gratuita; null si el plan es de pago. |
 | `trialDaysLeft` | number | sí | Días que le quedan de prueba (0 si vence hoy); null si no está en prueba. |
 | `trialExpired` | boolean | sí |  |
@@ -4395,11 +5917,20 @@ Imagen de un cupón (pública)
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
+| `discountType` | `PERCENT` \| `AMOUNT` | sí |  |
 | `plan` | object | sí |  |
 | `salesModulePrice` | number | sí | Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra. |
-| `totalMonthlyPrice` | number | sí | Total a pagar al mes en COP: plan + módulos. |
+| `discountAmount` | number | sí | Descuento aplicado al mes en COP (0 si no hay). |
+| `totalMonthlyPrice` | number | sí | Total a pagar al mes en COP: plan + módulos − descuento. |
+| `discountValue` | number | sí |  |
+| `discountReason` | string | sí |  |
 | `since` | string (date-time) | sí |  |
 | `nextPayment` | string (date-time) | sí |  |
+| `months` | number | sí | Meses de la última asignación o renovación; null en la prueba. |
+| `planDaysLeft` | number | sí | Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba. |
+| `inGrace` | boolean | sí | Venció pero sigue operando 3 días de gracia. |
+| `graceEndsAt` | string (date-time) | sí | Hasta cuándo opera en gracia; null en la prueba. |
+| `planExpired` | boolean | sí | Venció y pasó la gracia: solo consulta hasta renovar. |
 | `isActive` | boolean | sí |  |
 | `autoBilling` | boolean | sí |  |
 
@@ -4451,6 +5982,7 @@ Imagen de un cupón (pública)
 | `id` | string | sí |  |
 | `name` | string | sí |  |
 | `requiredReservations` | number | sí |  |
+| `minAmount` | number | sí | null = cualquier monto cuenta. |
 | `percent` | number | sí |  |
 | `rewardDescription` | string | sí |  |
 | `imageUrl` | string | sí | null si no tiene imagen. |
@@ -4499,6 +6031,7 @@ Imagen de un cupón (pública)
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
+| `sport` | `FUTBOL` \| `PADEL` \| `BALONCESTO` \| `VOLEIBOL` | sí | Deporte de la cancha; null si la reserva ya no existe. |
 | `reservationId` | string | sí |  |
 | `playedAt` | string (date-time) | sí | Cuándo se jugó la reserva. |
 | `stampedAt` | string (date-time) | sí | Cuándo se llenó esta casilla de la tarjeta. |
@@ -4920,6 +6453,34 @@ Imagen de un cupón (pública)
 | `page` | number | sí |  |
 | `limit` | number | sí |  |
 
+<a id="dueclientdto"></a>
+
+**`DueClientDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `state` | `DUE_SOON` \| `GRACE` \| `EXPIRED` \| `TRIAL_ENDING` \| `TRIAL_EXPIRED` | sí |  |
+| `businessId` | string | sí |  |
+| `businessName` | string | sí |  |
+| `ownerName` | string | sí |  |
+| `phone` | string | sí |  |
+| `planName` | string | sí |  |
+| `monthlyTotal` | number | sí | Lo que paga al mes con módulos y descuento, en COP. |
+| `dueDate` | string (date-time) | sí | Vencimiento del plan o fin de la prueba. |
+| `daysLeft` | number | sí | Días que faltan (negativo si ya pasó). |
+| `lastPaymentAt` | string (date-time) | sí |  |
+
+<a id="employeedto"></a>
+
+**`EmployeeDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `name` | string | sí |  |
+| `documentId` | string | sí |  |
+| `isActive` | boolean | sí |  |
+
 <a id="healthdto"></a>
 
 **`HealthDto`**
@@ -4936,6 +6497,26 @@ Imagen de un cupón (pública)
 | `dayOfWeek` | `MONDAY` \| `TUESDAY` \| `WEDNESDAY` \| `THURSDAY` \| `FRIDAY` \| `SATURDAY` \| `SUNDAY` | sí |  |
 | `hour` | number | sí | Hora local de inicio, 0–23. |
 | `reservations` | number | sí |  |
+
+<a id="inactiveclientdto"></a>
+
+**`InactiveClientDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `reasons` | `NO_ACTIVITY` \| `NO_COURTS`[] | sí |  |
+| `businessId` | string | sí |  |
+| `businessName` | string | sí |  |
+| `ownerName` | string | sí |  |
+| `phone` | string | sí |  |
+| `planName` | string | sí |  |
+| `nextPayment` | string (date-time) | sí |  |
+| `isTrial` | boolean | sí |  |
+| `activeCourts` | number | sí |  |
+| `lastReservationAt` | string (date-time) | sí |  |
+| `lastSaleAt` | string (date-time) | sí |  |
+| `lastLoginAt` | string (date-time) | sí |  |
+| `daysInactive` | number | sí | Días desde la última actividad (o desde que se registró, si no hay ninguna). |
 
 <a id="inboxpagedto"></a>
 
@@ -4960,6 +6541,56 @@ Imagen de un cupón (pública)
 | `low` | number | sí | Con stock bajo (en el mínimo o por debajo, con existencias). |
 | `out` | number | sí | Agotados (0 unidades). |
 
+<a id="inventoryimportissuedto"></a>
+
+**`InventoryImportIssueDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `row` | number | sí | Fila del Excel; 0 = problema general del archivo. |
+| `column` | string | sí | Título de la columna, si aplica. |
+| `message` | string | sí |  |
+
+<a id="inventoryimportitemdto"></a>
+
+**`InventoryImportItemDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | sí |  |
+| `row` | number | sí | Fila del Excel. |
+| `code` | string | sí | Código final (el del Excel o el generado). |
+| `name` | string | sí |  |
+| `unit` | string | sí | Abreviatura de la unidad (und, kg…). |
+| `price` | number | sí |  |
+| `cost` | number | sí |  |
+| `quantity` | number | sí | null = sin control de stock. |
+| `minStock` | number | sí |  |
+
+<a id="inventoryimportpreviewdto"></a>
+
+**`InventoryImportPreviewDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `valid` | boolean | sí | true = sin errores: se puede confirmar la carga. |
+| `totalRows` | number | sí | Productos que trae el archivo (filas con datos). |
+| `items` | [InventoryImportItemDto](#inventoryimportitemdto)[] | sí | Filas sin errores, tal como se crearían. |
+| `errors` | [InventoryImportIssueDto](#inventoryimportissuedto)[] | sí | Errores (hasta 100); si hay alguno no se carga nada. |
+| `errorCount` | number | sí | Total de errores, aunque se muestren menos. |
+| `withStock` | number | sí | Productos que entran con existencias. |
+| `totalCost` | number | sí | Suma de cantidad × costo de lo que entra. |
+
+<a id="inventoryimportresultdto"></a>
+
+**`InventoryImportResultDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `created` | number | sí | Productos creados. |
+| `entries` | number | sí | Entradas de mercancía registradas (productos con cantidad). |
+| `totalCost` | number | sí |  |
+
 <a id="inventoryitemdto"></a>
 
 **`InventoryItemDto`**
@@ -4968,12 +6599,93 @@ Imagen de un cupón (pública)
 |---|---|---|---|
 | `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | sí |  |
 | `id` | string | sí |  |
+| `code` | string | sí | Código interno (SKU). |
+| `unit` | [ProductUnitDto](#productunitdto) | sí | Unidad de presentación. |
 | `name` | string | sí |  |
 | `price` | number | sí |  |
 | `trackStock` | boolean | sí |  |
 | `stock` | number | sí |  |
 | `minStock` | number | sí |  |
 | `lowStock` | boolean | sí |  |
+
+<a id="inventoryvaluationcategorydto"></a>
+
+**`InventoryValuationCategoryDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | sí |  |
+| `items` | [InventoryValuationItemDto](#inventoryvaluationitemdto)[] | sí |  |
+| `costValue` | number | sí |  |
+| `saleValue` | number | sí |  |
+
+<a id="inventoryvaluationdto"></a>
+
+**`InventoryValuationDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `categories` | [InventoryValuationCategoryDto](#inventoryvaluationcategorydto)[] | sí |  |
+| `totalCostValue` | number | sí |  |
+| `totalSaleValue` | number | sí |  |
+
+<a id="inventoryvaluationitemdto"></a>
+
+**`InventoryValuationItemDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | sí |  |
+| `productId` | string | sí |  |
+| `productName` | string | sí |  |
+| `stock` | number | sí |  |
+| `avgCost` | number | sí | Costo promedio ponderado por unidad (null = sin entradas registradas). |
+| `costValue` | number | sí | stock × avgCost (0 sin costo registrado). |
+| `price` | number | sí |  |
+| `saleValue` | number | sí | stock × price. |
+
+<a id="inventoryvariationdto"></a>
+
+**`InventoryVariationDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `items` | [InventoryVariationItemDto](#inventoryvariationitemdto)[] | sí |  |
+| `from` | string | sí |  |
+| `to` | string | sí |  |
+
+<a id="inventoryvariationitemdto"></a>
+
+**`InventoryVariationItemDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | sí |  |
+| `productId` | string | sí |  |
+| `productName` | string | sí |  |
+| `initialStock` | number | sí | Existencias justo antes del inicio del rango. |
+| `entries` | number | sí | Unidades que entraron (compras) en el rango. |
+| `sales` | number | sí | Unidades vendidas en el rango (siempre positivo). |
+| `adjustments` | number | sí | Ajustes por conteo físico en el rango (positivo o negativo). |
+| `cancellations` | number | sí | Unidades devueltas al stock por anulación de ventas. |
+| `finalStock` | number | sí | Existencias al final del rango. |
+
+<a id="mfaconfirmresponsedto"></a>
+
+**`MfaConfirmResponseDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `recoveryCodes` | string[] | sí | Muéstralos una sola vez: después solo se guarda su hash y no se pueden volver a consultar. Cada uno sirve para un solo ingreso. |
+
+<a id="mfasetupresponsedto"></a>
+
+**`MfaSetupResponseDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `secret` | string | sí | Para ingresarlo a mano si no se puede escanear el QR. |
+| `qrCodeDataUrl` | string | sí | otpauth:// como imagen PNG en base64, lista para un <img src>. |
 
 <a id="modulepricesdto"></a>
 
@@ -4999,7 +6711,7 @@ Imagen de un cupón (pública)
 
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
-| `type` | `NEW_RESERVATION` \| `ADMIN_BROADCAST` | sí |  |
+| `type` | `NEW_RESERVATION` \| `ADMIN_BROADCAST` \| `CASH_LIMIT` \| `SUBSCRIPTION_EXPIRING` | sí |  |
 | `data` | object | sí |  |
 | `id` | string | sí |  |
 | `title` | string | sí |  |
@@ -5113,6 +6825,7 @@ Imagen de un cupón (pública)
 | `concept` | `ANTICIPO` \| `SALDO` \| `TOTAL` \| `VENTA` | sí |  |
 | `status` | `PENDING` \| `APPROVED` \| `REJECTED` \| `REFUNDED` | sí |  |
 | `id` | string | sí |  |
+| `number` | number | sí | Consecutivo del pago dentro del negocio (Pago #12). |
 | `customerName` | string | sí |  |
 | `amount` | number | sí |  |
 | `method` | string | sí | Código del método de pago. |
@@ -5126,6 +6839,7 @@ Imagen de un cupón (pública)
 | `registeredByBusiness` | boolean | sí |  |
 | `courtAmount` | number | sí | Parte del pago que fue para la cancha y parte para productos (consumos o venta suelta). En una reserva, lo pagado cubre primero la cancha y luego los consumos cargados al saldo. Suman `amount`. |
 | `productsAmount` | number | sí |  |
+| `loyaltyStampCoupon` | string | sí | Nombre del cupón de fidelización al que este pago le sumó un sello (por dejar la reserva pagada por completo); null si no sumó ninguno. |
 
 <a id="paymentmethoddto"></a>
 
@@ -5151,6 +6865,27 @@ Imagen de un cupón (pública)
 | `count` | number | sí |  |
 | `amount` | number | sí |  |
 | `pct` | number | sí | % del total cobrado. |
+
+<a id="paymentquotedto"></a>
+
+**`PaymentQuoteDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `businessId` | string | sí |  |
+| `businessName` | string | sí |  |
+| `needsPlan` | boolean | sí | Está en prueba o sin plan: hay que elegir el plan que paga. |
+| `currentPlanName` | string | sí | Plan de pago vigente (null si está en prueba o sin plan). |
+| `planName` | string | sí |  |
+| `courts` | number | sí |  |
+| `activeCourts` | number | sí | Canchas activas del negocio, para comparar con las contratadas. |
+| `months` | number | sí |  |
+| `planMonthly` | number | sí |  |
+| `salesModuleMonthly` | number | sí |  |
+| `discountMonthly` | number | sí |  |
+| `discountLabel` | string | sí |  |
+| `monthlyTotal` | number | sí |  |
+| `totalDue` | number | sí |  |
 
 <a id="planbenefitdto"></a>
 
@@ -5180,10 +6915,28 @@ Imagen de un cupón (pública)
 | `monthlyPrice` | number | sí | Precio mensual en COP. · mín. 0, máx. 100000000 Ej.: `179000` |
 | `courtLimit` | number | sí | Canchas activas permitidas. · mín. 1, máx. 500 Ej.: `8` |
 | `benefits` | [PlanBenefitInputDto](#planbenefitinputdto)[] | sí |  |
+| `isCustom` | boolean | no | Uso interno: lo marca el panel al crear un negocio nuevo con plan a medida (nunca lo manda el formulario de "Nuevo plan" del catálogo). |
 | `id` | string | sí |  |
 | `pricedByCourts` | boolean | sí | El precio depende de las canchas contratadas: se edita la tabla, no el precio ni el límite. |
 | `courtPrices` | object[] | sí |  |
 | `subscriptions` | number | sí | Negocios suscritos a este plan. |
+
+<a id="playeractivitydto"></a>
+
+**`PlayerActivityDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `favoriteBusiness` | [PlayerFavoriteBusinessDto](#playerfavoritebusinessdto) | sí |  |
+| `favoriteCourt` | [PlayerFavoriteCourtDto](#playerfavoritecourtdto) | sí |  |
+| `favoriteSport` | [PlayerFavoriteSportDto](#playerfavoritesportdto) | sí |  |
+| `reservations` | [PlayerReservationCountsDto](#playerreservationcountsdto) | sí |  |
+| `lastReservationAt` | string (date-time) | sí | Inicio de la última reserva ya empezada y no cancelada. |
+| `lastLoginAt` | string (date-time) | sí |  |
+| `lastActivityAt` | string (date-time) | sí | Lo más reciente entre el último ingreso y la última reserva creada. |
+| `consumptions` | object | sí |  |
+| `coupons` | object | sí |  |
+| `totalPaid` | number | sí | Pagos aprobados de sus reservas y consumos. |
 
 <a id="playerbusinessdto"></a>
 
@@ -5197,6 +6950,18 @@ Imagen de un cupón (pública)
 | `neighborhood` | string | sí |  |
 | `imageUrl` | string | sí |  |
 | `clientSince` | string (date-time) | sí | Desde cuándo es cliente (su primera reserva en la sede). |
+
+<a id="playerbusinessstatdto"></a>
+
+**`PlayerBusinessStatDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `name` | string | sí |  |
+| `reservations` | number | sí |  |
+| `played` | number | sí |  |
+| `paid` | number | sí |  |
 
 <a id="playercoupondto"></a>
 
@@ -5225,6 +6990,18 @@ Imagen de un cupón (pública)
 |---|---|---|---|
 | `redeemed` | number | sí | Bonos que el jugador ya usó, en todas las sedes. |
 
+<a id="playerdetaildto"></a>
+
+**`PlayerDetailDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `user` | [AdminUserDto](#adminuserdto) | sí |  |
+| `activity` | [PlayerActivityDto](#playeractivitydto) | sí |  |
+| `businesses` | [PlayerBusinessStatDto](#playerbusinessstatdto)[] | sí | Sedes donde ha reservado, de la más frecuente a la menos. |
+| `recentReservations` | [PlayerReservationDto](#playerreservationdto)[] | sí | Sus últimas 15 reservas. |
+| `coupons` | [PlayerCouponDto](#playercoupondto)[] | sí |  |
+
 <a id="playerdto"></a>
 
 **`PlayerDto`**
@@ -5240,6 +7017,48 @@ Imagen de un cupón (pública)
 | `birthDate` | string | sí |  |
 | `mustChangePassword` | boolean | sí | La cuenta la creó un negocio con la cédula como clave: debe cambiarla al ingresar. |
 | `needsDataConsent` | boolean | sí | Aún no aceptó la política de tratamiento de datos. |
+
+<a id="playerfavoritebusinessdto"></a>
+
+**`PlayerFavoriteBusinessDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `name` | string | sí |  |
+| `reservations` | number | sí |  |
+
+<a id="playerfavoritecourtdto"></a>
+
+**`PlayerFavoriteCourtDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `name` | string | sí |  |
+| `businessName` | string | sí |  |
+| `reservations` | number | sí |  |
+
+<a id="playerfavoritesportdto"></a>
+
+**`PlayerFavoriteSportDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `sport` | `FUTBOL` \| `PADEL` \| `BALONCESTO` \| `VOLEIBOL` | sí |  |
+| `reservations` | number | sí |  |
+
+<a id="playerreservationcountsdto"></a>
+
+**`PlayerReservationCountsDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `total` | number | sí |  |
+| `played` | number | sí | Completadas, o confirmadas cuyo turno ya terminó. |
+| `upcoming` | number | sí | Confirmadas que aún no terminan. |
+| `cancelled` | number | sí |  |
+| `noShow` | number | sí |  |
 
 <a id="playerreservationdto"></a>
 
@@ -5297,6 +7116,7 @@ Imagen de un cupón (pública)
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
 | `accessToken` | string | sí |  |
+| `refreshToken` | string | sí | De un solo uso: cámbialo por uno nuevo en POST /auth/refresh antes de que venza el access token. |
 | `player` | [PlayerDto](#playerdto) | sí |  |
 
 <a id="playerstatsbusinessdto"></a>
@@ -5359,6 +7179,19 @@ Imagen de un cupón (pública)
 | `sport` | `FUTBOL` \| `PADEL` \| `BALONCESTO` \| `VOLEIBOL` | sí |  |
 | `played` | number | sí |  |
 
+<a id="presentationunitdto"></a>
+
+**`PresentationUnitDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `code` | string | sí |  |
+| `name` | string | sí |  |
+| `active` | boolean | sí |  |
+| `sortOrder` | number | sí |  |
+| `abbreviation` | string | sí | Símbolo corto (und, L, kg…). |
+
 <a id="productdto"></a>
 
 **`ProductDto`**
@@ -5367,14 +7200,27 @@ Imagen de un cupón (pública)
 |---|---|---|---|
 | `category` | `AGUA` \| `BEBIDA` \| `HIDRATANTE` \| `CERVEZA` \| `SNACK` \| `COMIDA` \| `ALQUILER` \| `OTRO` | sí |  |
 | `id` | string | sí |  |
+| `code` | string | sí | Código interno (SKU). |
 | `name` | string | sí |  |
+| `unit` | [ProductUnitDto](#productunitdto) | sí | Unidad de presentación. |
 | `price` | number | sí |  |
 | `isActive` | boolean | sí |  |
-| `sold` | number | sí | Unidades vendidas en los últimos 30 días (sin anuladas). |
+| `sold` | number | sí | Cantidad vendida en los últimos 30 días (sin anuladas). |
 | `trackStock` | boolean | sí | Inventario: si se controlan sus existencias y cuántas hay. |
 | `stock` | number | sí |  |
 | `minStock` | number | sí |  |
 | `lowStock` | boolean | sí | Sin unidades o en el mínimo (solo si trackStock). |
+
+<a id="productunitdto"></a>
+
+**`ProductUnitDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `id` | string | sí |  |
+| `code` | string | sí |  |
+| `name` | string | sí |  |
+| `abbreviation` | string | sí | Símbolo corto (und, L, kg…). |
 
 <a id="publicamenitydto"></a>
 
@@ -5442,6 +7288,71 @@ Imagen de un cupón (pública)
 | `currency` | string | sí |  |
 | `basePricePerHour` | number | sí | Precio por hora donde ninguna tarifa aplica. |
 | `slotDuration` | number | sí |  |
+
+<a id="purchaseorderdetaildto"></a>
+
+**`PurchaseOrderDetailDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `status` | `PENDIENTE` \| `PARCIAL` \| `RECIBIDA` \| `CANCELADA` | sí |  |
+| `items` | [PurchaseOrderItemDto](#purchaseorderitemdto)[] | sí |  |
+| `id` | string | sí |  |
+| `number` | number | sí | Consecutivo por negocio (Orden #N). |
+| `supplierId` | string | sí |  |
+| `supplierName` | string | sí |  |
+| `note` | string | sí |  |
+| `expectedAt` | string (date-time) | sí |  |
+| `createdByName` | string | sí |  |
+| `createdAt` | string (date-time) | sí |  |
+| `closedAt` | string (date-time) | sí |  |
+| `summary` | [PurchaseOrderSummaryDto](#purchaseordersummarydto) | sí |  |
+
+<a id="purchaseorderitemdto"></a>
+
+**`PurchaseOrderItemDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `productId` | string | sí |  |
+| `productName` | string | sí |  |
+| `code` | string | sí |  |
+| `unit` | [ProductUnitDto](#productunitdto) | sí |  |
+| `quantity` | number | sí |  |
+| `unitCost` | number | sí |  |
+| `receivedQuantity` | number | sí |  |
+| `pendingQuantity` | number | sí |  |
+| `lineTotal` | number | sí |  |
+
+<a id="purchaseordersummarydto"></a>
+
+**`PurchaseOrderSummaryDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `lines` | number | sí | Productos distintos en la orden. |
+| `orderedUnits` | number | sí |  |
+| `receivedUnits` | number | sí |  |
+| `total` | number | sí | Valor de lo pedido (cantidad × costo pactado). |
+| `receivedValue` | number | sí | Valor de lo que ya llegó, a costo pactado. |
+
+<a id="purchasesuggestiondto"></a>
+
+**`PurchaseSuggestionDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `productId` | string | sí |  |
+| `productName` | string | sí |  |
+| `code` | string | sí |  |
+| `unit` | [ProductUnitDto](#productunitdto) | sí |  |
+| `stock` | number | sí |  |
+| `minStock` | number | sí |  |
+| `onOrder` | number | sí | Lo que ya está pedido en órdenes abiertas y falta por llegar. |
+| `suggestedQuantity` | number | sí | Para llegar al doble del mínimo, descontando lo que ya está pedido. |
+| `unitCost` | number | sí | Costo promedio actual, como referencia. |
+| `supplierId` | string | sí | Proveedor de la última entrada del producto. |
+| `supplierName` | string | sí |  |
 
 <a id="refunddto"></a>
 
@@ -5546,6 +7457,7 @@ Imagen de un cupón (pública)
 | `concept` | `ANTICIPO` \| `SALDO` \| `TOTAL` \| `VENTA` | sí |  |
 | `status` | `PENDING` \| `APPROVED` \| `REJECTED` \| `REFUNDED` | sí |  |
 | `id` | string | sí |  |
+| `number` | number | sí | Consecutivo del pago dentro del negocio (Pago #12). |
 | `amount` | number | sí |  |
 | `method` | string | sí |  |
 | `reference` | string | sí |  |
@@ -5567,7 +7479,8 @@ Imagen de un cupón (pública)
 | `voidReason` | string | sí |  |
 | `voidedAt` | string (date-time) | sí |  |
 | `createdAt` | string (date-time) | sí |  |
-| `paymentMethod` | string | sí | Código del método con que se pagó (venta suelta o consumo cobrado ya). |
+| `paymentMethod` | string | sí | Código del método con que se pagó (venta suelta o consumo cobrado ya); el primero si se pagó con varios. |
+| `paymentMethods` | string[] | sí | Métodos con que se pagó, uno por cada parte (más de uno = pago dividido). |
 | `courtName` | string | sí | Cancha e inicio de la reserva de un consumo. |
 | `reservationStart` | string (date-time) | sí |  |
 | `reservationPaid` | boolean | sí | Consumo cuya reserva ya está pagada por completo (saldo en cero): se cobró con la reserva aunque no tenga pago propio. |
@@ -5649,6 +7562,53 @@ Imagen de un cupón (pública)
 | `reservations` | number | sí |  |
 | `booked` | number | sí |  |
 
+<a id="stockcountdetaildto"></a>
+
+**`StockCountDetailDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `status` | `ABIERTO` \| `APROBADO` \| `CANCELADO` | sí |  |
+| `items` | [StockCountItemDto](#stockcountitemdto)[] | sí |  |
+| `id` | string | sí |  |
+| `name` | string | sí |  |
+| `note` | string | sí |  |
+| `createdByName` | string | sí |  |
+| `createdAt` | string (date-time) | sí |  |
+| `closedAt` | string (date-time) | sí |  |
+| `closedByName` | string | sí |  |
+| `summary` | [StockCountSummaryDto](#stockcountsummarydto) | sí |  |
+
+<a id="stockcountitemdto"></a>
+
+**`StockCountItemDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `productId` | string | sí |  |
+| `productName` | string | sí |  |
+| `code` | string | sí |  |
+| `unit` | [ProductUnitDto](#productunitdto) | sí |  |
+| `expectedStock` | number | sí | Stock del sistema cuando se inició el conteo. |
+| `countedStock` | number | sí | Lo contado; null = sin contar. |
+| `difference` | number | sí | Contado − teórico; null si no se contó. |
+| `unitCost` | number | sí | Costo promedio al iniciar el conteo. |
+| `differenceValue` | number | sí | Diferencia valorada a costo; null si no se contó. |
+| `appliedDelta` | number | sí | Stock que se aplicó al aprobar (null si no se ajustó). |
+
+<a id="stockcountsummarydto"></a>
+
+**`StockCountSummaryDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `products` | number | sí | Productos en el conteo. |
+| `counted` | number | sí | Productos ya contados. |
+| `pending` | number | sí | Productos sin contar todavía. |
+| `withDifference` | number | sí | Contados cuya cantidad no coincide con la del sistema. |
+| `shortageValue` | number | sí | Valor (a costo) de lo que falta; positivo. |
+| `surplusValue` | number | sí | Valor (a costo) de lo que sobra; positivo. |
+
 <a id="stockmovementdto"></a>
 
 **`StockMovementDto`**
@@ -5656,6 +7616,7 @@ Imagen de un cupón (pública)
 | Campo | Tipo | Obligatorio | Notas |
 |---|---|---|---|
 | `type` | `ENTRADA` \| `AJUSTE` \| `VENTA` \| `ANULACION` | sí |  |
+| `reason` | `CONTEO` \| `ROTURA` \| `VENCIDO` \| `ROBO` \| `CONSUMO_INTERNO` \| `CORTESIA` \| `OTRO` | sí | Motivo del ajuste (solo AJUSTE; null en los antiguos). |
 | `id` | string | sí |  |
 | `productId` | string | sí |  |
 | `productName` | string | sí |  |
@@ -5676,18 +7637,63 @@ Imagen de un cupón (pública)
 | `planName` | string | sí |  |
 | `monthlyPrice` | number | sí | Precio mensual en COP. |
 | `salesModulePrice` | number | sí | Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra. |
-| `totalMonthlyPrice` | number | sí | Total a pagar al mes en COP: plan + módulos. |
+| `discountAmount` | number | sí | Descuento pactado al mes en COP (0 si no hay). |
+| `totalMonthlyPrice` | number | sí | Total a pagar al mes en COP: plan + módulos − descuento. |
 | `since` | string (date-time) | sí |  |
 | `nextPayment` | string (date-time) | sí |  |
 | `courtLimit` | number | sí |  |
 | `courtsInUse` | number | sí | Canchas activas en este momento. |
 | `benefits` | [PlanBenefitDto](#planbenefitdto)[] | sí |  |
-| `isActive` | boolean | sí | false si está suspendido o si su prueba gratuita ya venció. |
+| `isActive` | boolean | sí | false si está suspendido, si su prueba venció o si su plan de pago venció y pasó la gracia. |
 | `autoBilling` | boolean | sí |  |
 | `trialEndsAt` | string (date-time) | sí | Fin de la prueba gratuita; null si el plan es de pago. |
 | `trialDaysLeft` | number | sí | Días que le quedan de prueba (0 si vence hoy); null si no está en prueba. |
 | `trialExpired` | boolean | sí | La prueba ya venció: debe comprar un plan para seguir operando. |
+| `months` | number | sí | Meses de la última asignación o renovación del plan de pago; null en la prueba. |
+| `planDaysLeft` | number | sí | Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba. |
+| `inGrace` | boolean | sí | El plan de pago venció pero todavía opera durante sus días de gracia. |
+| `graceEndsAt` | string (date-time) | sí | Hasta cuándo opera en gracia; null en la prueba. |
+| `planExpired` | boolean | sí | Venció y pasó la gracia: solo consulta hasta renovar. |
 | `nextPlanName` | string | sí | Plan al que puede mejorar: el más barato que cuesta más que el actual; null si ya tiene el plan más caro. |
+
+<a id="subscriptionpaymentdto"></a>
+
+**`SubscriptionPaymentDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `method` | `TRANSFERENCIA` \| `EFECTIVO` \| `NEQUI` \| `DAVIPLATA` \| `BRE_B` | sí |  |
+| `id` | string | sí |  |
+| `businessId` | string | sí |  |
+| `businessName` | string | sí |  |
+| `amount` | number | sí |  |
+| `account` | string | sí |  |
+| `reference` | string | sí |  |
+| `paidAt` | string (date-time) | sí |  |
+| `months` | number | sí |  |
+| `periodStart` | string (date-time) | sí |  |
+| `periodEnd` | string (date-time) | sí |  |
+| `planName` | string | sí |  |
+| `courts` | number | sí | Desglose al momento del pago; en los pagos anteriores al desglose todo va en 0 (`totalDue` 0). |
+| `planMonthly` | number | sí |  |
+| `salesModuleMonthly` | number | sí |  |
+| `discountMonthly` | number | sí |  |
+| `discountLabel` | string | sí |  |
+| `totalDue` | number | sí | Lo que correspondía pagar por todos los meses; `amount` es lo que se pagó. |
+| `note` | string | sí |  |
+| `createdAt` | string (date-time) | sí |  |
+
+<a id="subscriptionpaymentpagedto"></a>
+
+**`SubscriptionPaymentPageDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `items` | [SubscriptionPaymentDto](#subscriptionpaymentdto)[] | sí |  |
+| `total` | number | sí |  |
+| `page` | number | sí |  |
+| `pageSize` | number | sí |  |
+| `totalAmount` | number | sí | Suma de lo cobrado en el filtro actual (todas las páginas), en COP. |
 
 <a id="supplierdto"></a>
 
@@ -5701,6 +7707,18 @@ Imagen de un cupón (pública)
 | `phone` | string | sí |  |
 | `notes` | string | sí |  |
 | `isActive` | boolean | sí |  |
+
+<a id="supportaccessdto"></a>
+
+**`SupportAccessDto`**
+
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `businessId` | string | sí |  |
+| `businessName` | string | sí |  |
+| `ownerName` | string | sí |  |
+| `expiresAt` | string (date-time) | sí | Cuándo vence el acceso (30 minutos desde que se pidió). |
+| `url` | string | sí | Enlace a la app del negocio que abre la sesión sin pedir contraseña. |
 
 <a id="systemenumdto"></a>
 

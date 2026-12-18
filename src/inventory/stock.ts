@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
-import { toQty } from '../common/utils/quantity.js';
+import { round3, toQty } from '../common/utils/quantity.js';
 import { StockMovementType } from '../generated/prisma/enums.js';
 
 type Tx = Prisma.TransactionClient;
@@ -101,4 +101,63 @@ export async function restoreStockForSales(
       },
     });
   }
+}
+
+/**
+ * Entrada de mercancía de un producto: suma al stock, recalcula el costo
+ * promedio ponderado y deja el movimiento ENTRADA. La usan la entrada manual y
+ * la recepción de órdenes de compra, para que ambas costeen igual.
+ */
+export async function applyStockEntry(
+  tx: Tx,
+  input: {
+    businessId: string;
+    productId: string;
+    quantity: number;
+    unitCost: number;
+    supplierId?: string | null;
+    purchaseOrderId?: string | null;
+    note?: string | null;
+    actor: StockActor;
+  },
+) {
+  const current = await tx.product.findUniqueOrThrow({
+    where: { id: input.productId },
+    select: { stock: true, avgCost: true },
+  });
+  const currentStock = toQty(current.stock);
+  const newStock = round3(currentStock + input.quantity);
+  // Costo promedio ponderado: pondera el costo que ya había (si lo hay)
+  // por las unidades que quedaban, con el costo y las unidades que entran.
+  const priorCost = current.avgCost ? Number(current.avgCost) : 0;
+  const newAvgCost =
+    Math.round(
+      ((currentStock * priorCost + input.quantity * input.unitCost) /
+        newStock) *
+        100,
+    ) / 100;
+  const updated = await tx.product.update({
+    where: { id: input.productId },
+    data: { stock: newStock, avgCost: newAvgCost, trackStock: true },
+    select: { stock: true },
+  });
+  return tx.stockMovement.create({
+    data: {
+      businessId: input.businessId,
+      productId: input.productId,
+      type: StockMovementType.ENTRADA,
+      quantity: input.quantity,
+      stockAfter: updated.stock,
+      unitCost: input.unitCost,
+      supplierId: input.supplierId ?? undefined,
+      purchaseOrderId: input.purchaseOrderId ?? undefined,
+      note: input.note || null,
+      createdById: input.actor.id,
+      createdByName: input.actor.name,
+    },
+    include: {
+      product: { select: { name: true } },
+      supplier: { select: { name: true } },
+    },
+  });
 }

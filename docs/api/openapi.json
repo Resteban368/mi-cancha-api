@@ -107,13 +107,45 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Iniciar sesión como negocio (email y contraseña); si la cuenta tiene MFA, responde mfaRequired en vez de los tokens",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/login": {
+      "post": {
+        "operationId": "AuthController_loginMfa",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
                   "$ref": "#/components/schemas/AuthResponseDto"
                 }
               }
             }
           }
         },
-        "summary": "Iniciar sesión como negocio (email y contraseña)",
+        "summary": "Completa el login con el código TOTP o de recuperación",
         "tags": [
           "auth"
         ]
@@ -183,6 +215,63 @@
         ]
       }
     },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Renovar el access token con el refresh token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Cerrar sesión: revoca el refresh token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/password": {
       "put": {
         "operationId": "AuthController_changePassword",
@@ -235,6 +324,100 @@
           }
         ],
         "summary": "Usuario autenticado",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/setup": {
+      "post": {
+        "operationId": "AuthController_mfaSetup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSetupResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Empezar a activar MFA: genera el secreto y el QR",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/confirm": {
+      "post": {
+        "operationId": "AuthController_mfaConfirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaConfirmResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirmar y activar MFA con el primer código del authenticator",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/disable": {
+      "post": {
+        "operationId": "AuthController_mfaDisable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaDisableDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Desactivar MFA (pide un código TOTP o de recuperación vigente)",
         "tags": [
           "auth"
         ]
@@ -997,6 +1180,117 @@
           }
         ],
         "summary": "Editar o (des)activar una superficie de cancha",
+        "tags": [
+          "admin / catalogs"
+        ]
+      }
+    },
+    "/api/v1/admin/catalogs/presentation-units": {
+      "get": {
+        "operationId": "AdminCatalogsController_findPresentationUnits",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminPresentationUnitDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unidades de presentación de productos (incluye inactivas y uso)",
+        "tags": [
+          "admin / catalogs"
+        ]
+      },
+      "post": {
+        "operationId": "AdminCatalogsController_createPresentationUnit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePresentationUnitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationUnitDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Crear una unidad de presentación",
+        "tags": [
+          "admin / catalogs"
+        ]
+      }
+    },
+    "/api/v1/admin/catalogs/presentation-units/{id}": {
+      "patch": {
+        "operationId": "AdminCatalogsController_updatePresentationUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePresentationUnitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationUnitDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Editar o (des)activar una unidad de presentación",
         "tags": [
           "admin / catalogs"
         ]
@@ -3831,6 +4125,123 @@
         ]
       }
     },
+    "/api/v1/business/payments/report": {
+      "get": {
+        "operationId": "PaymentsController_report",
+        "parameters": [
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Por defecto pdf.",
+            "schema": {
+              "default": "pdf",
+              "type": "string",
+              "enum": [
+                "pdf",
+                "xlsx"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Primer día del informe (AAAA-MM-DD, hora de Colombia). Por defecto hoy.",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "example": "2026-12-13",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Último día del informe, inclusive (AAAA-MM-DD). Por defecto igual a `from`.",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "example": "2026-12-13",
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "description": "Código del método de pago (p. ej. NEQUI). Sin él entran todos.",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "name": "customer",
+            "required": false,
+            "in": "query",
+            "description": "Parte del nombre del cliente.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Informe de pagos de un día o un rango de fechas, en PDF o Excel (pagos aprobados, con lo de cancha y lo de consumos)",
+        "tags": [
+          "business / payments"
+        ]
+      }
+    },
+    "/api/v1/business/payments/split": {
+      "post": {
+        "operationId": "PaymentsController_createSplit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSplitPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registrar un pago repartido entre varios métodos (un pago por método)",
+        "tags": [
+          "business / payments"
+        ]
+      }
+    },
     "/api/v1/business/payments/{id}/approve": {
       "patch": {
         "operationId": "PaymentsController_approve",
@@ -3910,6 +4321,638 @@
         "summary": "Rechazar un pago pendiente",
         "tags": [
           "business / payments"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers": {
+      "get": {
+        "operationId": "CashRegistersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CashRegisterDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cajas del negocio (con cajero)",
+        "tags": [
+          "business / cash registers"
+        ]
+      },
+      "post": {
+        "operationId": "CashRegistersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCashRegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashRegisterDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Crear una caja",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/{id}": {
+      "patch": {
+        "operationId": "CashRegistersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCashRegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashRegisterDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Renombrar o activar/desactivar una caja",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/{id}/current": {
+      "get": {
+        "operationId": "CashRegistersController_current",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashRegisterCurrentDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turno activo de esa caja, con lo cobrado hasta ahora",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/shifts/open": {
+      "post": {
+        "operationId": "CashRegistersController_openShift",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenShiftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashShiftDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Abrir una caja o retomar el turno que alguien entregó (PIN)",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/shifts/close": {
+      "post": {
+        "operationId": "CashRegistersController_closeShift",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseShiftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashShiftDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cerrar el turno: PARCIAL (entrega) o FINAL (cierra la caja)",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/sessions": {
+      "get": {
+        "operationId": "CashRegistersController_history",
+        "parameters": [
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Texto a buscar (nombre, email, teléfono…).",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cierres anteriores, con sus turnos",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/expenses": {
+      "post": {
+        "operationId": "CashRegistersController_addExpense",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShiftExpenseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashShiftExpenseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pago a un proveedor en el turno activo (PIN)",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/expenses/{id}/void": {
+      "post": {
+        "operationId": "CashRegistersController_voidExpense",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidShiftEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashShiftExpenseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Anular un pago a proveedor (turno activo)",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/movements": {
+      "post": {
+        "operationId": "CashRegistersController_addMovement",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShiftMovementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashShiftMovementDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ingreso o retiro manual de efectivo en el turno activo (PIN)",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/cash-registers/movements/{id}/void": {
+      "post": {
+        "operationId": "CashRegistersController_voidMovement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidShiftEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashShiftMovementDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Anular un ingreso o retiro (turno activo)",
+        "tags": [
+          "business / cash registers"
+        ]
+      }
+    },
+    "/api/v1/business/employees": {
+      "get": {
+        "operationId": "EmployeesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmployeeDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cajeros del negocio",
+        "tags": [
+          "business / employees"
+        ]
+      },
+      "post": {
+        "operationId": "EmployeesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmployeeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registrar un cajero (cédula + PIN)",
+        "tags": [
+          "business / employees"
+        ]
+      }
+    },
+    "/api/v1/business/employees/{id}": {
+      "patch": {
+        "operationId": "EmployeesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmployeeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Editar un cajero, cambiarle el PIN o desactivarlo",
+        "tags": [
+          "business / employees"
+        ]
+      }
+    },
+    "/api/v1/business/cash/limit": {
+      "get": {
+        "operationId": "CashLimitController_get",
+        "parameters": [
+          {
+            "name": "registerId",
+            "required": false,
+            "in": "query",
+            "description": "Caja (modo con cajeros). Sin ella se mira la caja única.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashLimitDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Tope de efectivo del negocio y cuánto lleva la caja (o turno) abierta",
+        "tags": [
+          "business / cash"
+        ]
+      },
+      "put": {
+        "operationId": "CashLimitController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCashLimitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashLimitDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fijar el tope de efectivo y el % de aviso (limit null = sin tope)",
+        "tags": [
+          "business / cash"
         ]
       }
     },
@@ -4850,6 +5893,43 @@
         ]
       }
     },
+    "/api/v1/business/cash/cuts": {
+      "post": {
+        "operationId": "CashController_cut",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCashCutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCutDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Corte parcial: contar el efectivo sin cerrar la caja",
+        "tags": [
+          "business / cash"
+        ]
+      }
+    },
     "/api/v1/business/cash/sessions": {
       "get": {
         "operationId": "CashController_history",
@@ -5290,6 +6370,260 @@
         ]
       }
     },
+    "/api/v1/business/inventory/variation": {
+      "get": {
+        "operationId": "InventoryController_variation",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "Inicio del rango (incluido).",
+            "schema": {
+              "example": "2026-11-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Fin del rango (incluido).",
+            "schema": {
+              "example": "2026-11-30",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryVariationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Variación de existencias por producto en un rango de fechas",
+        "tags": [
+          "business / inventory"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/valuation": {
+      "get": {
+        "operationId": "InventoryController_valuation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryValuationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Valorización del inventario: costo y venta por producto",
+        "tags": [
+          "business / inventory"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/report": {
+      "get": {
+        "operationId": "InventoryController_report",
+        "parameters": [
+          {
+            "name": "type",
+            "required": true,
+            "in": "query",
+            "description": "balance = saldo (cuánto hay); valuation = valoración (cuánto cuesta).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "balance",
+                "valuation"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Por defecto pdf.",
+            "schema": {
+              "default": "pdf",
+              "type": "string",
+              "enum": [
+                "pdf",
+                "xlsx"
+              ]
+            }
+          },
+          {
+            "name": "includeSalePrice",
+            "required": true,
+            "in": "query",
+            "description": "Solo en valoración: suma precio de venta y valor total a precio de venta.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Descarga el informe de saldo o de valoración del inventario (PDF o Excel)",
+        "tags": [
+          "business / inventory"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/import/template": {
+      "get": {
+        "operationId": "InventoryController_importTemplate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Plantilla de Excel para cargar productos nuevos (con listas de unidades y categorías)",
+        "tags": [
+          "business / inventory"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/import/preview": {
+      "post": {
+        "operationId": "InventoryController_importPreview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryImportPreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revisa un Excel de productos nuevos sin guardar nada: filas válidas y errores",
+        "tags": [
+          "business / inventory"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/import": {
+      "post": {
+        "operationId": "InventoryController_importProducts",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryImportResultDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Crea los productos nuevos de un Excel; lo que trae cantidad entra como entrada de mercancía. Todo o nada",
+        "tags": [
+          "business / inventory"
+        ]
+      }
+    },
     "/api/v1/business/inventory/movements": {
       "get": {
         "operationId": "InventoryController_movements",
@@ -5348,6 +6682,563 @@
         "summary": "Historial de existencias (más recientes primero)",
         "tags": [
           "business / inventory"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/counts": {
+      "post": {
+        "operationId": "StockCountController_start",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartStockCountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inicia un conteo físico: congela el stock de los productos con control (uno abierto a la vez)",
+        "tags": [
+          "business / inventory / counts"
+        ]
+      },
+      "get": {
+        "operationId": "StockCountController_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ABIERTO",
+                "APROBADO",
+                "CANCELADO"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Texto a buscar (nombre, email, teléfono…).",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Historial de conteos (más recientes primero)",
+        "tags": [
+          "business / inventory / counts"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/counts/{id}": {
+      "get": {
+        "operationId": "StockCountController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Detalle del conteo: productos, contados y diferencias",
+        "tags": [
+          "business / inventory / counts"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/counts/{id}/items": {
+      "patch": {
+        "operationId": "StockCountController_save",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveStockCountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Guarda lo contado (puede ser por partes); no cambia el stock",
+        "tags": [
+          "business / inventory / counts"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/counts/{id}/approve": {
+      "post": {
+        "operationId": "StockCountController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveStockCountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Aprueba el conteo: aplica las diferencias de los contados al stock como ajustes",
+        "tags": [
+          "business / inventory / counts"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/counts/{id}/cancel": {
+      "post": {
+        "operationId": "StockCountController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancela el conteo sin cambiar el stock",
+        "tags": [
+          "business / inventory / counts"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/purchase-orders/suggestions": {
+      "get": {
+        "operationId": "PurchaseOrderController_suggestions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PurchaseSuggestionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Productos en o bajo su mínimo con cuánto pedir (descuenta lo ya pedido)",
+        "tags": [
+          "business / inventory / purchase-orders"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/purchase-orders": {
+      "post": {
+        "operationId": "PurchaseOrderController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePurchaseOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Crea una orden de compra (queda PENDIENTE)",
+        "tags": [
+          "business / inventory / purchase-orders"
+        ]
+      },
+      "get": {
+        "operationId": "PurchaseOrderController_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDIENTE",
+                "PARCIAL",
+                "RECIBIDA",
+                "CANCELADA"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Texto a buscar (nombre, email, teléfono…).",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Órdenes de compra (más recientes primero)",
+        "tags": [
+          "business / inventory / purchase-orders"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/purchase-orders/{id}": {
+      "get": {
+        "operationId": "PurchaseOrderController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Detalle de la orden: líneas, recibido y pendiente",
+        "tags": [
+          "business / inventory / purchase-orders"
+        ]
+      },
+      "put": {
+        "operationId": "PurchaseOrderController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePurchaseOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Edita la orden (reemplaza sus líneas); solo si todavía no ha recibido nada",
+        "tags": [
+          "business / inventory / purchase-orders"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/purchase-orders/{id}/receive": {
+      "post": {
+        "operationId": "PurchaseOrderController_receive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivePurchaseOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recibe mercancía de la orden (total o parcial): entra al stock como entrada",
+        "tags": [
+          "business / inventory / purchase-orders"
+        ]
+      }
+    },
+    "/api/v1/business/inventory/purchase-orders/{id}/cancel": {
+      "post": {
+        "operationId": "PurchaseOrderController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancela lo que falta por llegar; lo ya recibido queda en el stock",
+        "tags": [
+          "business / inventory / purchase-orders"
         ]
       }
     },
@@ -5647,6 +7538,88 @@
           }
         ],
         "summary": "Editar nombre, correo o celular del responsable del cliente",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/clients/{id}/data-counts": {
+      "get": {
+        "operationId": "AdminController_clientDataCounts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDataCountsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cuántos registros borraría la limpieza de datos del cliente",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/clients/{id}/wipe-data": {
+      "post": {
+        "operationId": "AdminController_wipeClientData",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WipeClientDataDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDataCountsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Limpiar los datos del negocio: reservas, pagos, ventas, caja, inventario, cupones y clientes",
         "tags": [
           "admin"
         ]
@@ -6762,6 +8735,52 @@
         ]
       }
     },
+    "/api/v1/admin/clients/{id}/custom-plan": {
+      "post": {
+        "operationId": "AdminController_assignCustomPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignCustomPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Asignar un plan a medida (canchas y precio elegidos a mano, fuera del catálogo)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "operationId": "AdminController_findUsers",
@@ -6780,12 +8799,68 @@
             }
           },
           {
+            "name": "activity",
+            "required": false,
+            "in": "query",
+            "description": "Filtra jugadores por su actividad (fuerza role=JUGADOR).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "with_reservations",
+                "without_reservations",
+                "with_coupons",
+                "with_consumptions",
+                "inactive"
+              ]
+            }
+          },
+          {
+            "name": "origin",
+            "required": false,
+            "in": "query",
+            "description": "Solo jugadores creados por ellos mismos (SELF) o por un negocio (BUSINESS); fuerza role=JUGADOR.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SELF",
+                "BUSINESS"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Orden del listado; cualquiera distinto de `recent` fuerza role=JUGADOR.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "reservations",
+                "paid",
+                "last_activity"
+              ]
+            }
+          },
+          {
             "name": "banned",
             "required": false,
             "in": "query",
             "description": "true = solo cuentas bloqueadas; false = solo activas.",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "inactiveDays",
+            "required": true,
+            "in": "query",
+            "description": "Días sin ingresar ni reservar para el filtro `inactive` (30 por defecto).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 730,
+              "default": 30,
+              "type": "number"
             }
           },
           {
@@ -6838,6 +8913,42 @@
           }
         ],
         "summary": "Listado de usuarios",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/activity": {
+      "get": {
+        "operationId": "AdminController_playerActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Actividad de un jugador: reservas, consumos, bonos, sedes y favoritos",
         "tags": [
           "admin"
         ]
@@ -7105,6 +9216,404 @@
           }
         ],
         "summary": "Enums fijos del sistema (solo lectura)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/overview": {
+      "get": {
+        "operationId": "BillingController_overview",
+        "parameters": [
+          {
+            "name": "dueDays",
+            "required": true,
+            "in": "query",
+            "description": "Días hacia adelante para los próximos a cobrar.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 90,
+              "default": 7,
+              "type": "number"
+            }
+          },
+          {
+            "name": "inactiveDays",
+            "required": true,
+            "in": "query",
+            "description": "Días sin actividad para marcar un negocio como en riesgo.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 365,
+              "default": 14,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingOverviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cobros: próximos a cobrar y negocios sin actividad",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/payments/report": {
+      "get": {
+        "operationId": "BillingController_report",
+        "parameters": [
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TRANSFERENCIA",
+                "EFECTIVO",
+                "NEQUI",
+                "DAVIPLATA",
+                "BRE_B"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Desde este día (AAAA-MM-DD, hora de Colombia).",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Hasta este día (AAAA-MM-DD), inclusive.",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Informe de cobros en PDF con los mismos filtros de la lista de pagos",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/payments": {
+      "get": {
+        "operationId": "BillingController_payments",
+        "parameters": [
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TRANSFERENCIA",
+                "EFECTIVO",
+                "NEQUI",
+                "DAVIPLATA",
+                "BRE_B"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Desde esta fecha (AAAA-MM-DD).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Hasta esta fecha (AAAA-MM-DD), inclusive.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Texto a buscar (nombre, email, teléfono…).",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPaymentPageDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pagos de suscripciones registrados",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/clients/{id}/payment-quote": {
+      "get": {
+        "operationId": "BillingController_quote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "months",
+            "required": true,
+            "in": "query",
+            "description": "Meses a cobrar (1 a 36). Por defecto 1.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 36,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "planId",
+            "required": false,
+            "in": "query",
+            "description": "Plan a cobrar, si cambia o aún no tiene uno de pago.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "courts",
+            "required": false,
+            "in": "query",
+            "description": "Canchas, solo en un plan por canchas.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentQuoteDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cuánto corresponde cobrar al cliente por N meses (plan, canchas, módulo, descuento y total)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/clients/{id}/payments": {
+      "get": {
+        "operationId": "BillingController_clientPayments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionPaymentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pagos de suscripción de un cliente",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "Renueva por los meses pagados: desde el vencimiento si el plan sigue vigente, desde hoy si ya venció. Con planId asigna o cambia el plan.",
+        "operationId": "BillingController_register",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPaymentDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registra un pago de suscripción y renueva el plan",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/clients/{id}/support-access": {
+      "post": {
+        "operationId": "ImpersonationController_supportAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportAccessDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Entrar como el negocio: enlace de acceso de soporte que vence en 30 minutos",
         "tags": [
           "admin"
         ]
@@ -7445,7 +9954,7 @@
           },
           "password": {
             "type": "string",
-            "description": "Mínimo 8 caracteres.",
+            "description": "Mínimo 8 caracteres, con letras y números.",
             "example": "MiCancha2026!",
             "minLength": 8,
             "maxLength": 72
@@ -7478,12 +9987,17 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "mfaEnabled": {
+            "type": "boolean",
+            "description": "Solo importa para SUPER_ADMIN: si tiene MFA activado."
           }
         },
         "required": [
           "role",
           "id",
-          "displayName"
+          "displayName",
+          "mfaEnabled"
         ]
       },
       "AuthResponseDto": {
@@ -7492,12 +10006,17 @@
           "accessToken": {
             "type": "string"
           },
+          "refreshToken": {
+            "type": "string",
+            "description": "De un solo uso: cámbialo por uno nuevo en POST /auth/refresh antes de que venza el access token."
+          },
           "user": {
             "$ref": "#/components/schemas/AuthUserDto"
           }
         },
         "required": [
           "accessToken",
+          "refreshToken",
           "user"
         ]
       },
@@ -7516,7 +10035,7 @@
           },
           "password": {
             "type": "string",
-            "description": "Mínimo 8 caracteres.",
+            "description": "Mínimo 8 caracteres, con letras y números.",
             "example": "MiCancha2026!",
             "minLength": 8,
             "maxLength": 72
@@ -7576,6 +10095,23 @@
           "password"
         ]
       },
+      "MfaLoginDto": {
+        "type": "object",
+        "properties": {
+          "mfaToken": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "Código de 6 dígitos del authenticator, o un código de recuperación (p. ej. A1B2C-D3E4F).",
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "mfaToken",
+          "code"
+        ]
+      },
       "GoogleSignInDto": {
         "type": "object",
         "properties": {
@@ -7605,6 +10141,17 @@
           "identityToken"
         ]
       },
+      "RefreshTokenDto": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refreshToken"
+        ]
+      },
       "ChangePasswordDto": {
         "type": "object",
         "properties": {
@@ -7615,7 +10162,7 @@
           },
           "newPassword": {
             "type": "string",
-            "description": "Mínimo 8 caracteres; debe ser distinta de la actual.",
+            "description": "Mínimo 8 caracteres con letras y números; debe ser distinta de la actual.",
             "example": "NuevaClave2026!",
             "minLength": 8,
             "maxLength": 72
@@ -7624,6 +10171,64 @@
         "required": [
           "currentPassword",
           "newPassword"
+        ]
+      },
+      "MfaSetupResponseDto": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "Para ingresarlo a mano si no se puede escanear el QR."
+          },
+          "qrCodeDataUrl": {
+            "type": "string",
+            "description": "otpauth:// como imagen PNG en base64, lista para un <img src>."
+          }
+        },
+        "required": [
+          "secret",
+          "qrCodeDataUrl"
+        ]
+      },
+      "MfaCodeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código de 6 dígitos del authenticator (aún no hay códigos de recuperación en el setup).",
+            "pattern": "^\\d{6}$"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "MfaConfirmResponseDto": {
+        "type": "object",
+        "properties": {
+          "recoveryCodes": {
+            "description": "Muéstralos una sola vez: después solo se guarda su hash y no se pueden\nvolver a consultar. Cada uno sirve para un solo ingreso.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "recoveryCodes"
+        ]
+      },
+      "MfaDisableDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código de 6 dígitos del authenticator, o un código de recuperación.",
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "BusinessPhotoDto": {
@@ -7954,6 +10559,38 @@
           "sortOrder"
         ]
       },
+      "PresentationUnitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "abbreviation": {
+            "type": "string",
+            "description": "Símbolo corto (und, L, kg…)."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "active",
+          "sortOrder",
+          "abbreviation"
+        ]
+      },
       "CatalogsDto": {
         "type": "object",
         "properties": {
@@ -7974,12 +10611,20 @@
             "items": {
               "$ref": "#/components/schemas/CourtSurfaceDto"
             }
+          },
+          "presentationUnits": {
+            "description": "Unidades de presentación de los productos (unidad, litro, kg…).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresentationUnitDto"
+            }
           }
         },
         "required": [
           "amenities",
           "paymentMethods",
-          "courtSurfaces"
+          "courtSurfaces",
+          "presentationUnits"
         ]
       },
       "CourtPriceDto": {
@@ -8340,6 +10985,101 @@
           },
           "active": {
             "type": "boolean"
+          }
+        }
+      },
+      "AdminPresentationUnitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "abbreviation": {
+            "type": "string",
+            "description": "Símbolo corto (und, L, kg…)."
+          },
+          "usageCount": {
+            "type": "number",
+            "description": "Productos que la usan."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "active",
+          "sortOrder",
+          "abbreviation",
+          "usageCount"
+        ]
+      },
+      "CreatePresentationUnitDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "PISCINA"
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre visible en la app.",
+            "example": "Piscina",
+            "minLength": 2,
+            "maxLength": 60
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "abbreviation": {
+            "type": "string",
+            "description": "Símbolo corto que sale en listas e informes.",
+            "example": "kg",
+            "minLength": 1,
+            "maxLength": 10
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "abbreviation"
+        ]
+      },
+      "UpdatePresentationUnitDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nombre visible en la app.",
+            "example": "Piscina",
+            "minLength": 2,
+            "maxLength": 60
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "abbreviation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10
           }
         }
       },
@@ -8871,7 +11611,14 @@
           "paymentMethod": {
             "type": "string",
             "nullable": true,
-            "description": "Código del método con que se pagó (venta suelta o consumo cobrado ya)."
+            "description": "Código del método con que se pagó (venta suelta o consumo cobrado ya); el primero si se pagó con varios."
+          },
+          "paymentMethods": {
+            "description": "Métodos con que se pagó, uno por cada parte (más de uno = pago dividido).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "courtName": {
             "type": "string",
@@ -8904,6 +11651,7 @@
           "voidedAt",
           "createdAt",
           "paymentMethod",
+          "paymentMethods",
           "courtName",
           "reservationStart",
           "reservationPaid",
@@ -8934,6 +11682,10 @@
           "id": {
             "type": "string"
           },
+          "number": {
+            "type": "number",
+            "description": "Consecutivo del pago dentro del negocio (Pago #12)."
+          },
           "amount": {
             "type": "number"
           },
@@ -8953,6 +11705,7 @@
           "concept",
           "status",
           "id",
+          "number",
           "amount",
           "method",
           "reference",
@@ -10228,7 +12981,9 @@
           "type": {
             "enum": [
               "NEW_RESERVATION",
-              "ADMIN_BROADCAST"
+              "ADMIN_BROADCAST",
+              "CASH_LIMIT",
+              "SUBSCRIPTION_EXPIRING"
             ],
             "type": "string"
           },
@@ -11610,7 +14365,7 @@
           },
           "password": {
             "type": "string",
-            "description": "Mínimo 8 caracteres.",
+            "description": "Mínimo 8 caracteres, con letras y números.",
             "minLength": 8,
             "maxLength": 72
           },
@@ -11652,7 +14407,7 @@
           },
           "password": {
             "type": "string",
-            "description": "Mínimo 8 caracteres.",
+            "description": "Mínimo 8 caracteres, con letras y números.",
             "minLength": 8,
             "maxLength": 72
           },
@@ -11738,12 +14493,17 @@
           "accessToken": {
             "type": "string"
           },
+          "refreshToken": {
+            "type": "string",
+            "description": "De un solo uso: cámbialo por uno nuevo en POST /auth/refresh antes de que venza el access token."
+          },
           "player": {
             "$ref": "#/components/schemas/PlayerDto"
           }
         },
         "required": [
           "accessToken",
+          "refreshToken",
           "player"
         ]
       },
@@ -11768,7 +14528,7 @@
           },
           "password": {
             "type": "string",
-            "description": "Contraseña nueva, mínimo 8 caracteres.",
+            "description": "Contraseña nueva, mínimo 8 caracteres con letras y números.",
             "minLength": 8,
             "maxLength": 72
           },
@@ -12534,6 +15294,10 @@
           "id": {
             "type": "string"
           },
+          "number": {
+            "type": "number",
+            "description": "Consecutivo del pago dentro del negocio (Pago #12)."
+          },
           "customerName": {
             "type": "string"
           },
@@ -12582,12 +15346,18 @@
           },
           "productsAmount": {
             "type": "number"
+          },
+          "loyaltyStampCoupon": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nombre del cupón de fidelización al que este pago le sumó un sello (por\ndejar la reserva pagada por completo); null si no sumó ninguno."
           }
         },
         "required": [
           "concept",
           "status",
           "id",
+          "number",
           "customerName",
           "amount",
           "method",
@@ -12600,7 +15370,8 @@
           "rejectionReason",
           "registeredByBusiness",
           "courtAmount",
-          "productsAmount"
+          "productsAmount",
+          "loyaltyStampCoupon"
         ]
       },
       "CreatePaymentDto": {
@@ -12646,6 +15417,11 @@
             "type": "string",
             "description": "Reserva a la que se abona el pago.",
             "format": "uuid"
+          },
+          "registerId": {
+            "type": "string",
+            "description": "Caja (de las varias con cajero) que recibió el pago. Solo hace falta si\nel negocio tiene más de una abierta a la vez; con una sola, se detecta sola.",
+            "format": "uuid"
           }
         },
         "required": [
@@ -12653,6 +15429,77 @@
           "customerName",
           "amount",
           "method"
+        ]
+      },
+      "PaymentLineDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "description": "Código del catálogo de métodos de pago (GET /catalogs).",
+            "example": "EFECTIVO"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Monto con hasta 2 decimales.",
+            "example": 30000,
+            "minimum": 0.01,
+            "maximum": 1000000000
+          },
+          "reference": {
+            "type": "string",
+            "description": "Referencia o comprobante, si el método la pide.",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "method",
+          "amount"
+        ]
+      },
+      "CreateSplitPaymentDto": {
+        "type": "object",
+        "properties": {
+          "concept": {
+            "enum": [
+              "ANTICIPO",
+              "SALDO",
+              "TOTAL",
+              "VENTA"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentLineDto"
+            }
+          },
+          "customerName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "reservationId": {
+            "type": "string",
+            "description": "Reserva a la que se abona el pago.",
+            "format": "uuid"
+          },
+          "registerId": {
+            "type": "string",
+            "description": "Caja que recibió el pago, si el negocio tiene varias abiertas.",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "concept",
+          "lines",
+          "customerName"
         ]
       },
       "RejectPaymentDto": {
@@ -12666,6 +15513,666 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "CashRegisterDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "true si tiene una caja abierta ahora mismo."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "open"
+        ]
+      },
+      "CreateCashRegisterDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateCashRegisterDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CashMethodDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código del método de pago."
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "count",
+          "amount"
+        ]
+      },
+      "CashShiftExpenseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string"
+          },
+          "methodName": {
+            "type": "string"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "voidedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "voidReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "supplierId",
+          "supplierName",
+          "amount",
+          "method",
+          "methodName",
+          "concept",
+          "createdAt",
+          "createdByName",
+          "voidedAt",
+          "voidReason"
+        ]
+      },
+      "CashShiftMovementDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "INGRESO",
+              "RETIRO"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "voidedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "voidReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "amount",
+          "reason",
+          "createdAt",
+          "createdByName",
+          "voidedAt",
+          "voidReason"
+        ]
+      },
+      "CashShiftDto": {
+        "type": "object",
+        "properties": {
+          "closeType": {
+            "nullable": true,
+            "enum": [
+              "PARCIAL",
+              "FINAL"
+            ],
+            "type": "string"
+          },
+          "methods": {
+            "description": "Cobrado por método en este turno (de mayor a menor), hasta ahora o al cerrarlo.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashMethodDto"
+            }
+          },
+          "expenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashShiftExpenseDto"
+            }
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashShiftMovementDto"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "registerId": {
+            "type": "string"
+          },
+          "registerName": {
+            "type": "string"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "openingCash": {
+            "type": "number"
+          },
+          "openedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "collected": {
+            "type": "number"
+          },
+          "expectedCash": {
+            "type": "number",
+            "description": "Base + cobrado en efectivo + ingresos − pagos en efectivo − retiros."
+          },
+          "countedCash": {
+            "type": "number",
+            "nullable": true
+          },
+          "difference": {
+            "type": "number",
+            "nullable": true,
+            "description": "countedCash - expectedCash; negativo = faltante."
+          },
+          "expensesTotal": {
+            "type": "number"
+          },
+          "cashExpensesTotal": {
+            "type": "number"
+          },
+          "cashInTotal": {
+            "type": "number"
+          },
+          "cashOutTotal": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "closeType",
+          "methods",
+          "expenses",
+          "movements",
+          "id",
+          "sessionId",
+          "registerId",
+          "registerName",
+          "employeeName",
+          "openingCash",
+          "openedAt",
+          "closedAt",
+          "note",
+          "collected",
+          "expectedCash",
+          "countedCash",
+          "difference",
+          "expensesTotal",
+          "cashExpensesTotal",
+          "cashInTotal",
+          "cashOutTotal"
+        ]
+      },
+      "CashRegisterCurrentDto": {
+        "type": "object",
+        "properties": {
+          "activeShift": {
+            "nullable": true,
+            "description": "El turno que hay abierto en esa caja ahora, o null si está cerrada o sin nadie.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashShiftDto"
+              }
+            ]
+          },
+          "register": {
+            "$ref": "#/components/schemas/CashRegisterDto"
+          },
+          "waitingForPickup": {
+            "type": "boolean",
+            "description": "true si la caja está abierta pero nadie tiene el turno (alguien hizo un cierre parcial)."
+          }
+        },
+        "required": [
+          "activeShift",
+          "register",
+          "waitingForPickup"
+        ]
+      },
+      "OpenShiftDto": {
+        "type": "object",
+        "properties": {
+          "registerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "openingCash": {
+            "type": "number",
+            "description": "Efectivo con que arranca. Obligatorio si la caja estaba cerrada (abre una\nnueva); si solo retoma un turno que alguien entregó (cierre PARCIAL), se\nignora y se usa lo que contó el turno anterior.",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "registerId",
+          "documentId",
+          "pin"
+        ]
+      },
+      "CloseShiftDto": {
+        "type": "object",
+        "properties": {
+          "closeType": {
+            "description": "PARCIAL = entrega la caja a otro cajero (sigue abierta); FINAL = la cierra del todo.",
+            "enum": [
+              "PARCIAL",
+              "FINAL"
+            ],
+            "type": "string"
+          },
+          "registerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countedCash": {
+            "type": "number",
+            "description": "Efectivo contado al entregar o cerrar.",
+            "example": 242500,
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "closeType",
+          "registerId",
+          "countedCash",
+          "documentId",
+          "pin"
+        ]
+      },
+      "CreateShiftExpenseDto": {
+        "type": "object",
+        "properties": {
+          "registerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "example": 120000,
+            "minimum": 0.01,
+            "maximum": 1000000000
+          },
+          "method": {
+            "type": "string",
+            "description": "Código del catálogo de métodos de pago. Si es EFECTIVO sale de la caja.",
+            "example": "EFECTIVO"
+          },
+          "concept": {
+            "type": "string",
+            "description": "Qué se pagó.",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "registerId",
+          "supplierId",
+          "amount",
+          "method",
+          "concept",
+          "documentId",
+          "pin"
+        ]
+      },
+      "VoidShiftEntryDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "CreateShiftMovementDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "INGRESO = se agrega efectivo; RETIRO = se saca efectivo.",
+            "enum": [
+              "INGRESO",
+              "RETIRO"
+            ],
+            "type": "string"
+          },
+          "registerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": {
+            "type": "string",
+            "description": "Cédula y PIN del cajero del turno. Solo el RETIRO (la recogida de dinero)\npuede omitirlos: entonces lo registra el administrador, que no necesita\nPIN. Un ingreso siempre los pide."
+          },
+          "pin": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "example": 50000,
+            "minimum": 0.01,
+            "maximum": 1000000000
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "type",
+          "registerId",
+          "amount",
+          "reason"
+        ]
+      },
+      "EmployeeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "documentId",
+          "isActive"
+        ]
+      },
+      "CreateEmployeeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "documentId": {
+            "type": "string",
+            "description": "Cédula, sin puntos.",
+            "example": "1234567890"
+          },
+          "pin": {
+            "type": "string",
+            "description": "PIN de 4 a 6 dígitos para abrir/cerrar su caja.",
+            "example": "2468"
+          }
+        },
+        "required": [
+          "name",
+          "documentId",
+          "pin"
+        ]
+      },
+      "UpdateEmployeeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "pin": {
+            "type": "string",
+            "description": "Para cambiarle el PIN."
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CashLimitStatusDto": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "enum": [
+              "OK",
+              "WARNING",
+              "REACHED"
+            ],
+            "type": "string"
+          },
+          "cash": {
+            "type": "number",
+            "description": "Efectivo que hay hoy en esa caja o turno."
+          },
+          "percent": {
+            "type": "number",
+            "description": "cash / limit en %, redondeado (puede pasar de 100)."
+          },
+          "remaining": {
+            "type": "number",
+            "description": "Cuánto falta para el tope (0 si ya llegó)."
+          }
+        },
+        "required": [
+          "level",
+          "cash",
+          "percent",
+          "remaining"
+        ]
+      },
+      "CashLimitDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "nullable": true,
+            "description": "null si no hay tope o no hay una caja abierta que medir.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashLimitStatusDto"
+              }
+            ]
+          },
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "description": "Tope configurado; null = sin tope."
+          },
+          "warnPercent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "limit",
+          "warnPercent"
+        ]
+      },
+      "UpdateCashLimitDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "description": "Tope de efectivo por caja (o turno) en pesos. null = sin tope.",
+            "example": 2000000,
+            "minimum": 1000,
+            "maximum": 1000000000
+          },
+          "warnPercent": {
+            "type": "number",
+            "description": "Porcentaje del tope en que se avisa (1 a 99). Por defecto 90.",
+            "example": 90,
+            "minimum": 1,
+            "maximum": 99
+          }
+        },
+        "required": [
+          "limit"
+        ]
+      },
+      "ProductUnitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "abbreviation": {
+            "type": "string",
+            "description": "Símbolo corto (und, L, kg…)."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "abbreviation"
         ]
       },
       "ProductDto": {
@@ -12687,8 +16194,21 @@
           "id": {
             "type": "string"
           },
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "Código interno (SKU)."
+          },
           "name": {
             "type": "string"
+          },
+          "unit": {
+            "description": "Unidad de presentación.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductUnitDto"
+              }
+            ]
           },
           "price": {
             "type": "number"
@@ -12698,7 +16218,7 @@
           },
           "sold": {
             "type": "number",
-            "description": "Unidades vendidas en los últimos 30 días (sin anuladas)."
+            "description": "Cantidad vendida en los últimos 30 días (sin anuladas)."
           },
           "trackStock": {
             "type": "boolean",
@@ -12719,7 +16239,9 @@
         "required": [
           "category",
           "id",
+          "code",
           "name",
+          "unit",
           "price",
           "isActive",
           "sold",
@@ -12746,6 +16268,16 @@
             ],
             "type": "string"
           },
+          "code": {
+            "type": "string",
+            "description": "Código interno (SKU), único en el negocio. Vacío = se genera (P-0001).",
+            "example": "AGU-600"
+          },
+          "unitId": {
+            "type": "string",
+            "description": "Unidad de presentación (GET /catalogs → presentationUnits). Por defecto \"Unidad\".",
+            "format": "uuid"
+          },
           "name": {
             "type": "string",
             "minLength": 2,
@@ -12765,7 +16297,7 @@
           "minStock": {
             "type": "number",
             "nullable": true,
-            "description": "Alerta de stock bajo; null = sin alerta.",
+            "description": "Alerta de stock bajo, en su unidad de presentación; null = sin alerta.",
             "minimum": 0,
             "maximum": 100000
           }
@@ -12790,6 +16322,13 @@
               "OTRO"
             ],
             "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
           },
           "name": {
             "type": "string",
@@ -12824,7 +16363,8 @@
           },
           "quantity": {
             "type": "number",
-            "minimum": 1,
+            "description": "En la unidad de presentación del producto; admite decimales (0,5 kg).",
+            "minimum": 0.001,
             "maximum": 999
           }
         },
@@ -12844,10 +16384,44 @@
           "reference": {
             "type": "string",
             "maxLength": 60
+          },
+          "registerId": {
+            "type": "string",
+            "description": "Caja (de las varias con cajero) que recibió el pago. Solo hace falta si\nel negocio tiene más de una abierta a la vez; con una sola, se detecta sola.",
+            "format": "uuid"
           }
         },
         "required": [
           "method"
+        ]
+      },
+      "SalePaymentLineDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "description": "Código del catálogo de métodos de pago (GET /catalogs).",
+            "example": "EFECTIVO"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "registerId": {
+            "type": "string",
+            "description": "Caja (de las varias con cajero) que recibió el pago. Solo hace falta si\nel negocio tiene más de una abierta a la vez; con una sola, se detecta sola.",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Lo que se paga con este método, en COP. Las partes deben sumar el total de la venta.",
+            "minimum": 0.01,
+            "maximum": 1000000000
+          }
+        },
+        "required": [
+          "method",
+          "amount"
         ]
       },
       "CreateSaleDto": {
@@ -12872,6 +16446,14 @@
                 "$ref": "#/components/schemas/SalePaymentInputDto"
               }
             ]
+          },
+          "payments": {
+            "description": "Pago dividido entre varios métodos (efectivo y transferencia, por ejemplo):\nuna parte por método, sin repetir, que suman el total de la venta. Sirve\nen lugar de `payment`; no se envían los dos.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePaymentLineDto"
+            }
           },
           "customerName": {
             "type": "string",
@@ -12929,6 +16511,11 @@
           "requiredReservations": {
             "type": "number"
           },
+          "minAmount": {
+            "type": "number",
+            "nullable": true,
+            "description": "null = cualquier monto cuenta."
+          },
           "percent": {
             "type": "number",
             "nullable": true
@@ -12968,6 +16555,7 @@
           "id",
           "name",
           "requiredReservations",
+          "minAmount",
           "percent",
           "rewardDescription",
           "imageUrl",
@@ -12995,10 +16583,18 @@
           },
           "requiredReservations": {
             "type": "number",
-            "description": "Reservas jugadas y pagadas para ganar el bono.",
+            "description": "Reservas pagadas por completo para ganar el bono.",
             "example": 10,
             "minimum": 1,
             "maximum": 100
+          },
+          "minAmount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Valor mínimo que debe sumar la reserva (o su grupo) para contar un sello;\nnull o sin valor, cualquier monto cuenta.",
+            "example": 80000,
+            "minimum": 1,
+            "maximum": 1000000000
           },
           "percent": {
             "type": "number",
@@ -13037,6 +16633,17 @@
       "CouponStampDto": {
         "type": "object",
         "properties": {
+          "sport": {
+            "nullable": true,
+            "description": "Deporte de la cancha; null si la reserva ya no existe.",
+            "enum": [
+              "FUTBOL",
+              "PADEL",
+              "BALONCESTO",
+              "VOLEIBOL"
+            ],
+            "type": "string"
+          },
           "reservationId": {
             "type": "string",
             "nullable": true
@@ -13066,6 +16673,7 @@
           }
         },
         "required": [
+          "sport",
           "reservationId",
           "playedAt",
           "stampedAt",
@@ -13185,6 +16793,14 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 80
+          },
+          "minAmount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Valor mínimo que debe sumar la reserva (o su grupo) para contar un sello;\nnull o sin valor, cualquier monto cuenta.",
+            "example": 80000,
+            "minimum": 1,
+            "maximum": 1000000000
           },
           "rewardDescription": {
             "type": "string",
@@ -13456,10 +17072,21 @@
                 "playedAt": {
                   "format": "date-time",
                   "type": "string"
+                },
+                "sport": {
+                  "nullable": true,
+                  "enum": [
+                    "FUTBOL",
+                    "PADEL",
+                    "BALONCESTO",
+                    "VOLEIBOL"
+                  ],
+                  "type": "string"
                 }
               },
               "required": [
-                "playedAt"
+                "playedAt",
+                "sport"
               ]
             }
           }
@@ -13511,30 +17138,6 @@
           "rewardDescription",
           "imageUrl",
           "expiresAt"
-        ]
-      },
-      "CashMethodDto": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "description": "Código del método de pago."
-          },
-          "name": {
-            "type": "string"
-          },
-          "count": {
-            "type": "number"
-          },
-          "amount": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "code",
-          "name",
-          "count",
-          "amount"
         ]
       },
       "CashExpenseDto": {
@@ -13643,6 +17246,46 @@
           "voidReason"
         ]
       },
+      "CashCutDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "expectedCash": {
+            "type": "number",
+            "description": "Efectivo esperado en el momento del corte."
+          },
+          "countedCash": {
+            "type": "number"
+          },
+          "difference": {
+            "type": "number",
+            "description": "countedCash - expectedCash; negativo = faltante."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "expectedCash",
+          "countedCash",
+          "difference",
+          "note",
+          "createdAt",
+          "createdByName"
+        ]
+      },
       "CashSessionDto": {
         "type": "object",
         "properties": {
@@ -13665,6 +17308,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CashMovementDto"
+            }
+          },
+          "cuts": {
+            "description": "Cortes parciales hechos con la caja abierta, más recientes primero.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashCutDto"
             }
           },
           "id": {
@@ -13741,6 +17391,7 @@
           "methods",
           "expenses",
           "movements",
+          "cuts",
           "id",
           "openingCash",
           "openingNote",
@@ -13815,6 +17466,25 @@
             "type": "number",
             "description": "Efectivo contado al cerrar.",
             "example": 242500,
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "countedCash"
+        ]
+      },
+      "CreateCashCutDto": {
+        "type": "object",
+        "properties": {
+          "countedCash": {
+            "type": "number",
+            "description": "Efectivo contado en el corte.",
+            "example": 180000,
             "minimum": 0,
             "maximum": 1000000000
           },
@@ -14006,6 +17676,19 @@
           "id": {
             "type": "string"
           },
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "Código interno (SKU)."
+          },
+          "unit": {
+            "description": "Unidad de presentación.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductUnitDto"
+              }
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -14029,6 +17712,8 @@
         "required": [
           "category",
           "id",
+          "code",
+          "unit",
           "name",
           "price",
           "trackStock",
@@ -14076,14 +17761,14 @@
           },
           "quantity": {
             "type": "number",
-            "description": "Unidades que entran.",
+            "description": "Cantidad que entra, en la unidad de presentación del producto.",
             "example": 24,
-            "minimum": 1,
+            "minimum": 0.001,
             "maximum": 100000
           },
           "unitCost": {
             "type": "number",
-            "description": "Costo por unidad (opcional).",
+            "description": "Costo por unidad: recalcula el costo promedio ponderado del producto.",
             "example": 3200,
             "minimum": 0,
             "maximum": 100000000
@@ -14099,7 +17784,8 @@
         },
         "required": [
           "productId",
-          "quantity"
+          "quantity",
+          "unitCost"
         ]
       },
       "StockMovementDto": {
@@ -14111,6 +17797,20 @@
               "AJUSTE",
               "VENTA",
               "ANULACION"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "description": "Motivo del ajuste (solo AJUSTE; null en los antiguos).",
+            "enum": [
+              "CONTEO",
+              "ROTURA",
+              "VENCIDO",
+              "ROBO",
+              "CONSUMO_INTERNO",
+              "CORTESIA",
+              "OTRO"
             ],
             "type": "string"
           },
@@ -14153,6 +17853,7 @@
         },
         "required": [
           "type",
+          "reason",
           "id",
           "productId",
           "productName",
@@ -14168,19 +17869,34 @@
       "StockAdjustmentDto": {
         "type": "object",
         "properties": {
+          "reasonType": {
+            "description": "Motivo del ajuste; sin enviarlo se toma CONTEO (compatibilidad).",
+            "example": "ROTURA",
+            "enum": [
+              "CONTEO",
+              "ROTURA",
+              "VENCIDO",
+              "ROBO",
+              "CONSUMO_INTERNO",
+              "CORTESIA",
+              "OTRO"
+            ],
+            "type": "string"
+          },
           "productId": {
             "type": "string",
             "format": "uuid"
           },
           "stock": {
             "type": "number",
-            "description": "Unidades que hay de verdad (conteo físico).",
+            "description": "Cantidad que hay de verdad (conteo físico), en la unidad del producto.",
             "example": 18,
             "minimum": 0,
             "maximum": 100000
           },
           "reason": {
             "type": "string",
+            "description": "Detalle libre del ajuste.",
             "minLength": 2,
             "maxLength": 200
           }
@@ -14189,6 +17905,888 @@
           "productId",
           "stock",
           "reason"
+        ]
+      },
+      "InventoryVariationItemDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "enum": [
+              "AGUA",
+              "BEBIDA",
+              "HIDRATANTE",
+              "CERVEZA",
+              "SNACK",
+              "COMIDA",
+              "ALQUILER",
+              "OTRO"
+            ],
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "initialStock": {
+            "type": "number",
+            "description": "Existencias justo antes del inicio del rango."
+          },
+          "entries": {
+            "type": "number",
+            "description": "Unidades que entraron (compras) en el rango."
+          },
+          "sales": {
+            "type": "number",
+            "description": "Unidades vendidas en el rango (siempre positivo)."
+          },
+          "adjustments": {
+            "type": "number",
+            "description": "Ajustes por conteo físico en el rango (positivo o negativo)."
+          },
+          "cancellations": {
+            "type": "number",
+            "description": "Unidades devueltas al stock por anulación de ventas."
+          },
+          "finalStock": {
+            "type": "number",
+            "description": "Existencias al final del rango."
+          }
+        },
+        "required": [
+          "category",
+          "productId",
+          "productName",
+          "initialStock",
+          "entries",
+          "sales",
+          "adjustments",
+          "cancellations",
+          "finalStock"
+        ]
+      },
+      "InventoryVariationDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryVariationItemDto"
+            }
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "from",
+          "to"
+        ]
+      },
+      "InventoryValuationItemDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "enum": [
+              "AGUA",
+              "BEBIDA",
+              "HIDRATANTE",
+              "CERVEZA",
+              "SNACK",
+              "COMIDA",
+              "ALQUILER",
+              "OTRO"
+            ],
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "stock": {
+            "type": "number"
+          },
+          "avgCost": {
+            "type": "number",
+            "nullable": true,
+            "description": "Costo promedio ponderado por unidad (null = sin entradas registradas)."
+          },
+          "costValue": {
+            "type": "number",
+            "description": "stock × avgCost (0 sin costo registrado)."
+          },
+          "price": {
+            "type": "number"
+          },
+          "saleValue": {
+            "type": "number",
+            "description": "stock × price."
+          }
+        },
+        "required": [
+          "category",
+          "productId",
+          "productName",
+          "stock",
+          "avgCost",
+          "costValue",
+          "price",
+          "saleValue"
+        ]
+      },
+      "InventoryValuationCategoryDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "enum": [
+              "AGUA",
+              "BEBIDA",
+              "HIDRATANTE",
+              "CERVEZA",
+              "SNACK",
+              "COMIDA",
+              "ALQUILER",
+              "OTRO"
+            ],
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryValuationItemDto"
+            }
+          },
+          "costValue": {
+            "type": "number"
+          },
+          "saleValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "category",
+          "items",
+          "costValue",
+          "saleValue"
+        ]
+      },
+      "InventoryValuationDto": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryValuationCategoryDto"
+            }
+          },
+          "totalCostValue": {
+            "type": "number"
+          },
+          "totalSaleValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categories",
+          "totalCostValue",
+          "totalSaleValue"
+        ]
+      },
+      "InventoryImportItemDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "enum": [
+              "AGUA",
+              "BEBIDA",
+              "HIDRATANTE",
+              "CERVEZA",
+              "SNACK",
+              "COMIDA",
+              "ALQUILER",
+              "OTRO"
+            ],
+            "type": "string"
+          },
+          "row": {
+            "type": "number",
+            "description": "Fila del Excel."
+          },
+          "code": {
+            "type": "string",
+            "description": "Código final (el del Excel o el generado)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "description": "Abreviatura de la unidad (und, kg…)."
+          },
+          "price": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "number",
+            "nullable": true,
+            "description": "null = sin control de stock."
+          },
+          "minStock": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "category",
+          "row",
+          "code",
+          "name",
+          "unit",
+          "price",
+          "cost",
+          "quantity",
+          "minStock"
+        ]
+      },
+      "InventoryImportIssueDto": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number",
+            "description": "Fila del Excel; 0 = problema general del archivo."
+          },
+          "column": {
+            "type": "string",
+            "nullable": true,
+            "description": "Título de la columna, si aplica."
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "column",
+          "message"
+        ]
+      },
+      "InventoryImportPreviewDto": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "true = sin errores: se puede confirmar la carga."
+          },
+          "totalRows": {
+            "type": "number",
+            "description": "Productos que trae el archivo (filas con datos)."
+          },
+          "items": {
+            "description": "Filas sin errores, tal como se crearían.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryImportItemDto"
+            }
+          },
+          "errors": {
+            "description": "Errores (hasta 100); si hay alguno no se carga nada.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryImportIssueDto"
+            }
+          },
+          "errorCount": {
+            "type": "number",
+            "description": "Total de errores, aunque se muestren menos."
+          },
+          "withStock": {
+            "type": "number",
+            "description": "Productos que entran con existencias."
+          },
+          "totalCost": {
+            "type": "number",
+            "description": "Suma de cantidad × costo de lo que entra."
+          }
+        },
+        "required": [
+          "valid",
+          "totalRows",
+          "items",
+          "errors",
+          "errorCount",
+          "withStock",
+          "totalCost"
+        ]
+      },
+      "InventoryImportResultDto": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "number",
+            "description": "Productos creados."
+          },
+          "entries": {
+            "type": "number",
+            "description": "Entradas de mercancía registradas (productos con cantidad)."
+          },
+          "totalCost": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "created",
+          "entries",
+          "totalCost"
+        ]
+      },
+      "StartStockCountDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nombre del conteo.",
+            "example": "Cierre de diciembre",
+            "maxLength": 100
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "StockCountItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnitDto"
+          },
+          "expectedStock": {
+            "type": "number",
+            "description": "Stock del sistema cuando se inició el conteo."
+          },
+          "countedStock": {
+            "type": "number",
+            "nullable": true,
+            "description": "Lo contado; null = sin contar."
+          },
+          "difference": {
+            "type": "number",
+            "nullable": true,
+            "description": "Contado − teórico; null si no se contó."
+          },
+          "unitCost": {
+            "type": "number",
+            "nullable": true,
+            "description": "Costo promedio al iniciar el conteo."
+          },
+          "differenceValue": {
+            "type": "number",
+            "nullable": true,
+            "description": "Diferencia valorada a costo; null si no se contó."
+          },
+          "appliedDelta": {
+            "type": "number",
+            "nullable": true,
+            "description": "Stock que se aplicó al aprobar (null si no se ajustó)."
+          }
+        },
+        "required": [
+          "productId",
+          "productName",
+          "code",
+          "unit",
+          "expectedStock",
+          "countedStock",
+          "difference",
+          "unitCost",
+          "differenceValue",
+          "appliedDelta"
+        ]
+      },
+      "StockCountSummaryDto": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "number",
+            "description": "Productos en el conteo."
+          },
+          "counted": {
+            "type": "number",
+            "description": "Productos ya contados."
+          },
+          "pending": {
+            "type": "number",
+            "description": "Productos sin contar todavía."
+          },
+          "withDifference": {
+            "type": "number",
+            "description": "Contados cuya cantidad no coincide con la del sistema."
+          },
+          "shortageValue": {
+            "type": "number",
+            "description": "Valor (a costo) de lo que falta; positivo."
+          },
+          "surplusValue": {
+            "type": "number",
+            "description": "Valor (a costo) de lo que sobra; positivo."
+          }
+        },
+        "required": [
+          "products",
+          "counted",
+          "pending",
+          "withDifference",
+          "shortageValue",
+          "surplusValue"
+        ]
+      },
+      "StockCountDetailDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ABIERTO",
+              "APROBADO",
+              "CANCELADO"
+            ],
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountItemDto"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "closedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "summary": {
+            "$ref": "#/components/schemas/StockCountSummaryDto"
+          }
+        },
+        "required": [
+          "status",
+          "items",
+          "id",
+          "name",
+          "note",
+          "createdByName",
+          "createdAt",
+          "closedAt",
+          "closedByName",
+          "summary"
+        ]
+      },
+      "StockCountLineInputDto": {
+        "type": "object",
+        "properties": {
+          "countedStock": {
+            "type": "number",
+            "nullable": true,
+            "description": "Lo que se contó, en la unidad del producto. null deja el producto sin contar.",
+            "example": 18,
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "countedStock",
+          "productId"
+        ]
+      },
+      "SaveStockCountDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountLineInputDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ApproveStockCountDto": {
+        "type": "object",
+        "properties": {
+          "reasonType": {
+            "description": "Motivo con el que quedan los ajustes. Por defecto CONTEO.",
+            "enum": [
+              "CONTEO",
+              "ROTURA",
+              "VENCIDO",
+              "ROBO",
+              "CONSUMO_INTERNO",
+              "CORTESIA",
+              "OTRO"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "PurchaseSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnitDto"
+          },
+          "stock": {
+            "type": "number"
+          },
+          "minStock": {
+            "type": "number"
+          },
+          "onOrder": {
+            "type": "number",
+            "description": "Lo que ya está pedido en órdenes abiertas y falta por llegar."
+          },
+          "suggestedQuantity": {
+            "type": "number",
+            "description": "Para llegar al doble del mínimo, descontando lo que ya está pedido."
+          },
+          "unitCost": {
+            "type": "number",
+            "nullable": true,
+            "description": "Costo promedio actual, como referencia."
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Proveedor de la última entrada del producto."
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productId",
+          "productName",
+          "code",
+          "unit",
+          "stock",
+          "minStock",
+          "onOrder",
+          "suggestedQuantity",
+          "unitCost",
+          "supplierId",
+          "supplierName"
+        ]
+      },
+      "PurchaseOrderLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Cantidad que se pide, en la unidad del producto.",
+            "example": 24,
+            "minimum": 0.001,
+            "maximum": 100000
+          },
+          "unitCost": {
+            "type": "number",
+            "description": "Costo pactado por unidad.",
+            "example": 3200,
+            "minimum": 0,
+            "maximum": 100000000
+          }
+        },
+        "required": [
+          "productId",
+          "quantity",
+          "unitCost"
+        ]
+      },
+      "SavePurchaseOrderDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedAt": {
+            "type": "string",
+            "description": "Fecha esperada de llegada.",
+            "example": "2026-12-24"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderLineDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "PurchaseOrderItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnitDto"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitCost": {
+            "type": "number"
+          },
+          "receivedQuantity": {
+            "type": "number"
+          },
+          "pendingQuantity": {
+            "type": "number"
+          },
+          "lineTotal": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "productId",
+          "productName",
+          "code",
+          "unit",
+          "quantity",
+          "unitCost",
+          "receivedQuantity",
+          "pendingQuantity",
+          "lineTotal"
+        ]
+      },
+      "PurchaseOrderSummaryDto": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "number",
+            "description": "Productos distintos en la orden."
+          },
+          "orderedUnits": {
+            "type": "number"
+          },
+          "receivedUnits": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Valor de lo pedido (cantidad × costo pactado)."
+          },
+          "receivedValue": {
+            "type": "number",
+            "description": "Valor de lo que ya llegó, a costo pactado."
+          }
+        },
+        "required": [
+          "lines",
+          "orderedUnits",
+          "receivedUnits",
+          "total",
+          "receivedValue"
+        ]
+      },
+      "PurchaseOrderDetailDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "PENDIENTE",
+              "PARCIAL",
+              "RECIBIDA",
+              "CANCELADA"
+            ],
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderItemDto"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number",
+            "description": "Consecutivo por negocio (Orden #N)."
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "expectedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PurchaseOrderSummaryDto"
+          }
+        },
+        "required": [
+          "status",
+          "items",
+          "id",
+          "number",
+          "supplierId",
+          "supplierName",
+          "note",
+          "expectedAt",
+          "createdByName",
+          "createdAt",
+          "closedAt",
+          "summary"
+        ]
+      },
+      "ReceiveLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Cantidad que llegó ahora (no puede pasar de lo pendiente).",
+            "example": 12,
+            "minimum": 0.001,
+            "maximum": 100000
+          },
+          "unitCost": {
+            "type": "number",
+            "description": "Costo real por unidad si cambió; sin enviarlo se usa el de la orden.",
+            "minimum": 0,
+            "maximum": 100000000
+          }
+        },
+        "required": [
+          "productId",
+          "quantity"
+        ]
+      },
+      "ReceivePurchaseOrderDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiveLineDto"
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "Nota de la recepción (ej. número de factura).",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "AdminProfileDto": {
@@ -14283,9 +18881,13 @@
             "type": "number",
             "description": "Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra."
           },
+          "discountAmount": {
+            "type": "number",
+            "description": "Descuento pactado al mes en COP (0 si no hay)."
+          },
           "totalMonthlyPrice": {
             "type": "number",
-            "description": "Total a pagar al mes en COP: plan + módulos."
+            "description": "Total a pagar al mes en COP: plan + módulos − descuento."
           },
           "since": {
             "format": "date-time",
@@ -14310,7 +18912,7 @@
           },
           "isActive": {
             "type": "boolean",
-            "description": "false si está suspendido o si su prueba gratuita ya venció."
+            "description": "false si está suspendido, si su prueba venció o si su plan de pago venció y pasó la gracia."
           },
           "autoBilling": {
             "type": "boolean"
@@ -14330,6 +18932,30 @@
             "type": "boolean",
             "description": "La prueba ya venció: debe comprar un plan para seguir operando."
           },
+          "months": {
+            "type": "number",
+            "nullable": true,
+            "description": "Meses de la última asignación o renovación del plan de pago; null en la prueba."
+          },
+          "planDaysLeft": {
+            "type": "number",
+            "nullable": true,
+            "description": "Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba."
+          },
+          "inGrace": {
+            "type": "boolean",
+            "description": "El plan de pago venció pero todavía opera durante sus días de gracia."
+          },
+          "graceEndsAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Hasta cuándo opera en gracia; null en la prueba."
+          },
+          "planExpired": {
+            "type": "boolean",
+            "description": "Venció y pasó la gracia: solo consulta hasta renovar."
+          },
           "nextPlanName": {
             "type": "string",
             "nullable": true,
@@ -14340,6 +18966,7 @@
           "planName",
           "monthlyPrice",
           "salesModulePrice",
+          "discountAmount",
           "totalMonthlyPrice",
           "since",
           "nextPayment",
@@ -14351,6 +18978,11 @@
           "trialEndsAt",
           "trialDaysLeft",
           "trialExpired",
+          "months",
+          "planDaysLeft",
+          "inGrace",
+          "graceEndsAt",
+          "planExpired",
           "nextPlanName"
         ]
       },
@@ -14569,6 +19201,9 @@
               },
               "pricedByCourts": {
                 "type": "boolean"
+              },
+              "isCustom": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -14576,16 +19211,21 @@
               "name",
               "monthlyPrice",
               "courtLimit",
-              "pricedByCourts"
+              "pricedByCourts",
+              "isCustom"
             ]
           },
           "salesModulePrice": {
             "type": "number",
             "description": "Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra."
           },
+          "discountAmount": {
+            "type": "number",
+            "description": "Descuento aplicado al mes en COP (0 si no hay)."
+          },
           "totalMonthlyPrice": {
             "type": "number",
-            "description": "Total a pagar al mes en COP: plan + módulos."
+            "description": "Total a pagar al mes en COP: plan + módulos − descuento."
           },
           "subscriptionActive": {
             "type": "boolean",
@@ -14595,6 +19235,24 @@
             "format": "date-time",
             "type": "string",
             "nullable": true
+          },
+          "planDaysLeft": {
+            "type": "number",
+            "nullable": true,
+            "description": "Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba."
+          },
+          "inGrace": {
+            "type": "boolean",
+            "description": "Venció pero sigue operando 3 días de gracia."
+          },
+          "graceEndsAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "planExpired": {
+            "type": "boolean",
+            "description": "Venció y pasó la gracia: solo consulta hasta renovar."
           },
           "trialEndsAt": {
             "format": "date-time",
@@ -14624,9 +19282,14 @@
           "owner",
           "plan",
           "salesModulePrice",
+          "discountAmount",
           "totalMonthlyPrice",
           "subscriptionActive",
           "nextPayment",
+          "planDaysLeft",
+          "inGrace",
+          "graceEndsAt",
+          "planExpired",
           "trialEndsAt",
           "trialDaysLeft",
           "trialExpired",
@@ -14711,6 +19374,14 @@
       "ClientSubscriptionDto": {
         "type": "object",
         "properties": {
+          "discountType": {
+            "nullable": true,
+            "enum": [
+              "PERCENT",
+              "AMOUNT"
+            ],
+            "type": "string"
+          },
           "plan": {
             "type": "object",
             "properties": {
@@ -14728,6 +19399,9 @@
               },
               "pricedByCourts": {
                 "type": "boolean"
+              },
+              "isCustom": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -14735,16 +19409,29 @@
               "name",
               "monthlyPrice",
               "courtLimit",
-              "pricedByCourts"
+              "pricedByCourts",
+              "isCustom"
             ]
           },
           "salesModulePrice": {
             "type": "number",
             "description": "Lo que suma el módulo Ventas e inventario al mes; 0 si no se cobra."
           },
+          "discountAmount": {
+            "type": "number",
+            "description": "Descuento aplicado al mes en COP (0 si no hay)."
+          },
           "totalMonthlyPrice": {
             "type": "number",
-            "description": "Total a pagar al mes en COP: plan + módulos."
+            "description": "Total a pagar al mes en COP: plan + módulos − descuento."
+          },
+          "discountValue": {
+            "type": "number",
+            "nullable": true
+          },
+          "discountReason": {
+            "type": "string",
+            "nullable": true
           },
           "since": {
             "format": "date-time",
@@ -14754,6 +19441,30 @@
             "format": "date-time",
             "type": "string"
           },
+          "months": {
+            "type": "number",
+            "nullable": true,
+            "description": "Meses de la última asignación o renovación; null en la prueba."
+          },
+          "planDaysLeft": {
+            "type": "number",
+            "nullable": true,
+            "description": "Días que le quedan al plan de pago (0 si vence hoy o está en gracia); null en la prueba."
+          },
+          "inGrace": {
+            "type": "boolean",
+            "description": "Venció pero sigue operando 3 días de gracia."
+          },
+          "graceEndsAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Hasta cuándo opera en gracia; null en la prueba."
+          },
+          "planExpired": {
+            "type": "boolean",
+            "description": "Venció y pasó la gracia: solo consulta hasta renovar."
+          },
           "isActive": {
             "type": "boolean"
           },
@@ -14762,11 +19473,20 @@
           }
         },
         "required": [
+          "discountType",
           "plan",
           "salesModulePrice",
+          "discountAmount",
           "totalMonthlyPrice",
+          "discountValue",
+          "discountReason",
           "since",
           "nextPayment",
+          "months",
+          "planDaysLeft",
+          "inGrace",
+          "graceEndsAt",
+          "planExpired",
           "isActive",
           "autoBilling"
         ]
@@ -15170,6 +19890,75 @@
           }
         }
       },
+      "ClientDataCountsDto": {
+        "type": "object",
+        "properties": {
+          "reservations": {
+            "type": "number"
+          },
+          "upcomingReservations": {
+            "type": "number",
+            "description": "De las anteriores, las que aún no se han jugado."
+          },
+          "payments": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "sales": {
+            "type": "number"
+          },
+          "products": {
+            "type": "number"
+          },
+          "stockMovements": {
+            "type": "number"
+          },
+          "suppliers": {
+            "type": "number"
+          },
+          "cashSessions": {
+            "type": "number"
+          },
+          "coupons": {
+            "type": "number"
+          },
+          "couponCards": {
+            "type": "number"
+          },
+          "customers": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "reservations",
+          "upcomingReservations",
+          "payments",
+          "refunds",
+          "sales",
+          "products",
+          "stockMovements",
+          "suppliers",
+          "cashSessions",
+          "coupons",
+          "couponCards",
+          "customers"
+        ]
+      },
+      "WipeClientDataDto": {
+        "type": "object",
+        "properties": {
+          "confirmName": {
+            "type": "string",
+            "description": "Nombre del negocio, escrito por quien confirma la limpieza.",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "confirmName"
+        ]
+      },
       "CreateClientDto": {
         "type": "object",
         "properties": {
@@ -15186,7 +19975,7 @@
           },
           "password": {
             "type": "string",
-            "description": "Contraseña inicial (mín. 8).",
+            "description": "Contraseña inicial (mín. 8, con letras y números).",
             "minLength": 8,
             "maxLength": 72
           },
@@ -15223,6 +20012,13 @@
             "example": 3,
             "minimum": 1,
             "maximum": 20
+          },
+          "months": {
+            "type": "number",
+            "description": "Meses contratados (1 a 36), solo en un plan de pago. Por defecto 1.",
+            "example": 3,
+            "minimum": 1,
+            "maximum": 36
           }
         },
         "required": [
@@ -15251,6 +20047,15 @@
       "UpdateSubscriptionDto": {
         "type": "object",
         "properties": {
+          "discountType": {
+            "nullable": true,
+            "description": "Descuento sobre el total mensual (plan + módulos). `PERCENT` (1 a 100) o\n`AMOUNT` (COP al mes) junto con discountValue; `null` lo quita. Cambiar de\nplan lo borra, salvo que se indique uno nuevo en la misma petición.",
+            "enum": [
+              "PERCENT",
+              "AMOUNT"
+            ],
+            "type": "string"
+          },
           "planId": {
             "type": "string",
             "format": "uuid"
@@ -15262,10 +20067,248 @@
             "minimum": 1,
             "maximum": 20
           },
+          "months": {
+            "type": "number",
+            "description": "Meses contratados (1 a 36), solo en un plan de pago. Con planId asigna ese\nplan por esos meses; sin planId renueva el actual: suma los meses a su fecha\nde vencimiento si aún está vigente, o desde hoy si ya venció.",
+            "example": 3,
+            "minimum": 1,
+            "maximum": 36
+          },
+          "discountValue": {
+            "type": "number",
+            "description": "Porcentaje (1 a 100) o pesos al mes, según discountType.",
+            "example": 10,
+            "minimum": 1,
+            "maximum": 100000000
+          },
+          "discountReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motivo del descuento, solo visible en el panel admin.",
+            "example": "Cliente fundador",
+            "maxLength": 120
+          },
           "isActive": {
             "type": "boolean"
           }
         }
+      },
+      "AssignCustomPlanDto": {
+        "type": "object",
+        "properties": {
+          "courtLimit": {
+            "type": "number",
+            "description": "Canchas contratadas a medida.",
+            "example": 20,
+            "minimum": 1,
+            "maximum": 500
+          },
+          "monthlyPrice": {
+            "type": "number",
+            "description": "Precio mensual total en COP, ya negociado.",
+            "example": 350000,
+            "minimum": 0,
+            "maximum": 100000000
+          }
+        },
+        "required": [
+          "courtLimit",
+          "monthlyPrice"
+        ]
+      },
+      "PlayerFavoriteBusinessDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reservations": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "reservations"
+        ]
+      },
+      "PlayerFavoriteCourtDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "reservations": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "businessName",
+          "reservations"
+        ]
+      },
+      "PlayerFavoriteSportDto": {
+        "type": "object",
+        "properties": {
+          "sport": {
+            "enum": [
+              "FUTBOL",
+              "PADEL",
+              "BALONCESTO",
+              "VOLEIBOL"
+            ],
+            "type": "string"
+          },
+          "reservations": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sport",
+          "reservations"
+        ]
+      },
+      "PlayerReservationCountsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "played": {
+            "type": "number",
+            "description": "Completadas, o confirmadas cuyo turno ya terminó."
+          },
+          "upcoming": {
+            "type": "number",
+            "description": "Confirmadas que aún no terminan."
+          },
+          "cancelled": {
+            "type": "number"
+          },
+          "noShow": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "played",
+          "upcoming",
+          "cancelled",
+          "noShow"
+        ]
+      },
+      "PlayerActivityDto": {
+        "type": "object",
+        "properties": {
+          "favoriteBusiness": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlayerFavoriteBusinessDto"
+              }
+            ]
+          },
+          "favoriteCourt": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlayerFavoriteCourtDto"
+              }
+            ]
+          },
+          "favoriteSport": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlayerFavoriteSportDto"
+              }
+            ]
+          },
+          "reservations": {
+            "$ref": "#/components/schemas/PlayerReservationCountsDto"
+          },
+          "lastReservationAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Inicio de la última reserva ya empezada y no cancelada."
+          },
+          "lastLoginAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "lastActivityAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Lo más reciente entre el último ingreso y la última reserva creada."
+          },
+          "consumptions": {
+            "type": "object",
+            "properties": {
+              "sales": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "sales",
+              "total"
+            ]
+          },
+          "coupons": {
+            "type": "object",
+            "properties": {
+              "inProgress": {
+                "type": "number"
+              },
+              "earned": {
+                "type": "number"
+              },
+              "redeemed": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "inProgress",
+              "earned",
+              "redeemed"
+            ]
+          },
+          "totalPaid": {
+            "type": "number",
+            "description": "Pagos aprobados de sus reservas y consumos."
+          }
+        },
+        "required": [
+          "favoriteBusiness",
+          "favoriteCourt",
+          "favoriteSport",
+          "reservations",
+          "lastReservationAt",
+          "lastLoginAt",
+          "lastActivityAt",
+          "consumptions",
+          "coupons",
+          "totalPaid"
+        ]
       },
       "AdminUserDto": {
         "type": "object",
@@ -15277,6 +20320,25 @@
               "JUGADOR"
             ],
             "type": "string"
+          },
+          "origin": {
+            "nullable": true,
+            "description": "Quién creó la cuenta del jugador; null en negocios, super admins o sin dato.",
+            "enum": [
+              "SELF",
+              "BUSINESS"
+            ],
+            "type": "string"
+          },
+          "activity": {
+            "nullable": true,
+            "description": "Actividad del jugador; null en negocios y super admins.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlayerActivityDto"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -15320,10 +20382,17 @@
           "bannedReason": {
             "type": "string",
             "nullable": true
+          },
+          "createdByBusinessName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Negocio que la creó (origin = BUSINESS), si aún existe."
           }
         },
         "required": [
           "role",
+          "origin",
+          "activity",
           "id",
           "displayName",
           "email",
@@ -15333,7 +20402,8 @@
           "businessName",
           "authProviders",
           "bannedAt",
-          "bannedReason"
+          "bannedReason",
+          "createdByBusinessName"
         ]
       },
       "UserPageDto": {
@@ -15360,6 +20430,71 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "PlayerBusinessStatDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reservations": {
+            "type": "number"
+          },
+          "played": {
+            "type": "number"
+          },
+          "paid": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "reservations",
+          "played",
+          "paid"
+        ]
+      },
+      "PlayerDetailDto": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/AdminUserDto"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/PlayerActivityDto"
+          },
+          "businesses": {
+            "description": "Sedes donde ha reservado, de la más frecuente a la menos.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayerBusinessStatDto"
+            }
+          },
+          "recentReservations": {
+            "description": "Sus últimas 15 reservas.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayerReservationDto"
+            }
+          },
+          "coupons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayerCouponDto"
+            }
+          }
+        },
+        "required": [
+          "user",
+          "activity",
+          "businesses",
+          "recentReservations",
+          "coupons"
         ]
       },
       "DeleteUsersDto": {
@@ -15446,6 +20581,10 @@
               "$ref": "#/components/schemas/PlanBenefitInputDto"
             }
           },
+          "isCustom": {
+            "type": "boolean",
+            "description": "Uso interno: lo marca el panel al crear un negocio nuevo con plan a\nmedida (nunca lo manda el formulario de \"Nuevo plan\" del catálogo)."
+          },
           "id": {
             "type": "string"
           },
@@ -15516,6 +20655,10 @@
             "items": {
               "$ref": "#/components/schemas/PlanBenefitInputDto"
             }
+          },
+          "isCustom": {
+            "type": "boolean",
+            "description": "Uso interno: lo marca el panel al crear un negocio nuevo con plan a\nmedida (nunca lo manda el formulario de \"Nuevo plan\" del catálogo)."
           }
         },
         "required": [
@@ -15554,6 +20697,10 @@
             "items": {
               "$ref": "#/components/schemas/PlanBenefitInputDto"
             }
+          },
+          "isCustom": {
+            "type": "boolean",
+            "description": "Uso interno: lo marca el panel al crear un negocio nuevo con plan a\nmedida (nunca lo manda el formulario de \"Nuevo plan\" del catálogo)."
           },
           "courtPrices": {
             "description": "Tabla completa de un plan por canchas, en COP: la posición 0 es 1 cancha.",
@@ -15621,6 +20768,501 @@
           "name",
           "description",
           "values"
+        ]
+      },
+      "BillingSummaryDto": {
+        "type": "object",
+        "properties": {
+          "dueSoon": {
+            "type": "number"
+          },
+          "inGrace": {
+            "type": "number"
+          },
+          "expired": {
+            "type": "number"
+          },
+          "trialEnding": {
+            "type": "number"
+          },
+          "inactive": {
+            "type": "number"
+          },
+          "collectedThisMonth": {
+            "type": "number",
+            "description": "Lo cobrado en el mes en curso, en COP."
+          },
+          "expectedDue": {
+            "type": "number",
+            "description": "Lo que se espera cobrar de los que vencen en el rango, en COP."
+          }
+        },
+        "required": [
+          "dueSoon",
+          "inGrace",
+          "expired",
+          "trialEnding",
+          "inactive",
+          "collectedThisMonth",
+          "expectedDue"
+        ]
+      },
+      "DueClientDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "DUE_SOON",
+              "GRACE",
+              "EXPIRED",
+              "TRIAL_ENDING",
+              "TRIAL_EXPIRED"
+            ],
+            "type": "string"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "planName": {
+            "type": "string"
+          },
+          "monthlyTotal": {
+            "type": "number",
+            "description": "Lo que paga al mes con módulos y descuento, en COP."
+          },
+          "dueDate": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Vencimiento del plan o fin de la prueba."
+          },
+          "daysLeft": {
+            "type": "number",
+            "description": "Días que faltan (negativo si ya pasó)."
+          },
+          "lastPaymentAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "state",
+          "businessId",
+          "businessName",
+          "ownerName",
+          "phone",
+          "planName",
+          "monthlyTotal",
+          "dueDate",
+          "daysLeft",
+          "lastPaymentAt"
+        ]
+      },
+      "InactiveClientDto": {
+        "type": "object",
+        "properties": {
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "NO_ACTIVITY",
+                "NO_COURTS"
+              ]
+            }
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "planName": {
+            "type": "string"
+          },
+          "nextPayment": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "isTrial": {
+            "type": "boolean"
+          },
+          "activeCourts": {
+            "type": "number"
+          },
+          "lastReservationAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "lastSaleAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "lastLoginAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "daysInactive": {
+            "type": "number",
+            "description": "Días desde la última actividad (o desde que se registró, si no hay ninguna)."
+          }
+        },
+        "required": [
+          "reasons",
+          "businessId",
+          "businessName",
+          "ownerName",
+          "phone",
+          "planName",
+          "nextPayment",
+          "isTrial",
+          "activeCourts",
+          "lastReservationAt",
+          "lastSaleAt",
+          "lastLoginAt",
+          "daysInactive"
+        ]
+      },
+      "BillingOverviewDto": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/BillingSummaryDto"
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DueClientDto"
+            }
+          },
+          "inactive": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InactiveClientDto"
+            }
+          }
+        },
+        "required": [
+          "summary",
+          "upcoming",
+          "inactive"
+        ]
+      },
+      "SubscriptionPaymentDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "enum": [
+              "TRANSFERENCIA",
+              "EFECTIVO",
+              "NEQUI",
+              "DAVIPLATA",
+              "BRE_B"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "account": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "months": {
+            "type": "number"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "courts": {
+            "type": "number",
+            "nullable": true,
+            "description": "Desglose al momento del pago; en los pagos anteriores al desglose todo va en 0 (`totalDue` 0)."
+          },
+          "planMonthly": {
+            "type": "number"
+          },
+          "salesModuleMonthly": {
+            "type": "number"
+          },
+          "discountMonthly": {
+            "type": "number"
+          },
+          "discountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalDue": {
+            "type": "number",
+            "description": "Lo que correspondía pagar por todos los meses; `amount` es lo que se pagó."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "id",
+          "businessId",
+          "businessName",
+          "amount",
+          "account",
+          "reference",
+          "paidAt",
+          "months",
+          "periodStart",
+          "periodEnd",
+          "planName",
+          "courts",
+          "planMonthly",
+          "salesModuleMonthly",
+          "discountMonthly",
+          "discountLabel",
+          "totalDue",
+          "note",
+          "createdAt"
+        ]
+      },
+      "SubscriptionPaymentPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionPaymentDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "number",
+            "description": "Suma de lo cobrado en el filtro actual (todas las páginas), en COP."
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totalAmount"
+        ]
+      },
+      "PaymentQuoteDto": {
+        "type": "object",
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "needsPlan": {
+            "type": "boolean",
+            "description": "Está en prueba o sin plan: hay que elegir el plan que paga."
+          },
+          "currentPlanName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Plan de pago vigente (null si está en prueba o sin plan)."
+          },
+          "planName": {
+            "type": "string",
+            "nullable": true
+          },
+          "courts": {
+            "type": "number",
+            "nullable": true
+          },
+          "activeCourts": {
+            "type": "number",
+            "description": "Canchas activas del negocio, para comparar con las contratadas."
+          },
+          "months": {
+            "type": "number"
+          },
+          "planMonthly": {
+            "type": "number"
+          },
+          "salesModuleMonthly": {
+            "type": "number"
+          },
+          "discountMonthly": {
+            "type": "number"
+          },
+          "discountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "monthlyTotal": {
+            "type": "number"
+          },
+          "totalDue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "businessId",
+          "businessName",
+          "needsPlan",
+          "currentPlanName",
+          "planName",
+          "courts",
+          "activeCourts",
+          "months",
+          "planMonthly",
+          "salesModuleMonthly",
+          "discountMonthly",
+          "discountLabel",
+          "monthlyTotal",
+          "totalDue"
+        ]
+      },
+      "RegisterPaymentDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "enum": [
+              "TRANSFERENCIA",
+              "EFECTIVO",
+              "NEQUI",
+              "DAVIPLATA",
+              "BRE_B"
+            ],
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Lo que pagó el cliente, en COP.",
+            "example": 89999,
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "account": {
+            "type": "string",
+            "description": "Cuenta, llave o billetera de Mi Cancha que recibió el pago. Obligatoria si no es efectivo.",
+            "maxLength": 120
+          },
+          "reference": {
+            "type": "string",
+            "description": "Referencia o número de comprobante. Obligatoria si no es efectivo.",
+            "maxLength": 120
+          },
+          "paidAt": {
+            "type": "string",
+            "description": "Cuándo se recibió el dinero (por defecto, ahora)."
+          },
+          "months": {
+            "type": "number",
+            "description": "Meses que cubre el pago (1 a 36). Por defecto 1.",
+            "minimum": 1,
+            "maximum": 36
+          },
+          "planId": {
+            "type": "string",
+            "description": "Plan que paga, si cambia o aún no tiene uno de pago. Sin él se renueva el actual.",
+            "format": "uuid"
+          },
+          "courts": {
+            "type": "number",
+            "description": "Canchas contratadas, solo en un plan por canchas.",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "method",
+          "amount"
+        ]
+      },
+      "SupportAccessDto": {
+        "type": "object",
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Cuándo vence el acceso (30 minutos desde que se pidió)."
+          },
+          "url": {
+            "type": "string",
+            "description": "Enlace a la app del negocio que abre la sesión sin pedir contraseña."
+          }
+        },
+        "required": [
+          "businessId",
+          "businessName",
+          "ownerName",
+          "expiresAt",
+          "url"
         ]
       },
       "OtpDailyDto": {

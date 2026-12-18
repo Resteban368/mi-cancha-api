@@ -5,6 +5,7 @@ import {
   IsIn,
   IsISO8601,
   IsNumber,
+  IsEnum,
   IsOptional,
   IsString,
   IsUUID,
@@ -23,6 +24,7 @@ import { PageQueryDto } from '../../common/dto/page.dto.js';
 import { ProductUnitDto } from '../../sales/dto/sale.dto.js';
 import {
   ProductCategory,
+  StockAdjustmentReason,
   StockMovementType,
 } from '../../generated/prisma/enums.js';
 
@@ -68,7 +70,13 @@ export class StockAdjustmentDto {
   @Max(MAX_STOCK)
   stock: number;
 
-  /** @example Conteo físico */
+  /** Motivo del ajuste; sin enviarlo se toma CONTEO (compatibilidad). @example ROTURA */
+  @IsOptional()
+  @ApiProperty({ enum: StockAdjustmentReason, required: false })
+  @IsEnum(StockAdjustmentReason)
+  reasonType?: StockAdjustmentReason;
+
+  /** Detalle libre del ajuste. @example Conteo físico */
   @Transform(trim)
   @IsString()
   @MinLength(2)
@@ -116,6 +124,9 @@ export class StockMovementDto {
   productName: string;
   @ApiProperty({ enum: StockMovementType })
   type: StockMovementType;
+  /** Motivo del ajuste (solo AJUSTE; null en los antiguos). */
+  @ApiProperty({ enum: StockAdjustmentReason, nullable: true })
+  reason: StockAdjustmentReason | null;
   /** Unidades que entran (+) o salen (−). */
   quantity: number;
   stockAfter: number;

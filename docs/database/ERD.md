@@ -373,15 +373,64 @@ la base inicial si es el primer turno de la caja."
     String businessId FK
     String productId FK
     StockMovementType type
+    StockAdjustmentReason reason "opcional · Motivo del ajuste (solo AJUSTE); null en ajustes antiguos y en otros tipos."
     Decimal quantity "Cantidad que entra (+) o sale (−), en la unidad de presentación del producto."
     Decimal stockAfter "Stock del producto después del movimiento."
     Decimal unitCost "opcional · Costo por unidad de una entrada (opcional)."
     String supplierId FK "opcional"
     String saleId "opcional"
+    String countId FK "opcional · Conteo físico que generó este ajuste (null en los demás movimientos)."
+    String purchaseOrderId FK "opcional · Orden de compra cuya recepción generó esta entrada (null en las demás)."
     String note "opcional"
     String createdById "opcional"
     String createdByName "opcional"
     DateTime createdAt
+  }
+  PurchaseOrder {
+    String id PK
+    String businessId FK
+    Int number "Consecutivo por negocio (Orden #1, #2…)."
+    String supplierId FK "opcional"
+    String supplierName "opcional · Nombre del proveedor al crear la orden (se conserva aunque cambie)."
+    PurchaseOrderStatus status
+    String note "opcional"
+    DateTime expectedAt "opcional · Cuándo se espera la mercancía."
+    String createdById "opcional"
+    String createdByName "opcional"
+    DateTime createdAt
+    DateTime updatedAt
+    DateTime closedAt "opcional · Cuándo se recibió completa o se canceló."
+    String closedByName "opcional"
+  }
+  PurchaseOrderItem {
+    String id PK
+    String orderId FK
+    String productId FK
+    Decimal quantity "Cantidad pedida, en la unidad del producto."
+    Decimal unitCost "Costo pactado por unidad."
+    Decimal receivedQuantity "Lo que ya llegó."
+  }
+  StockCount {
+    String id PK
+    String businessId FK
+    StockCountStatus status
+    String name "opcional · Nombre opcional ('Cierre de diciembre', 'Nevera'…)."
+    String note "opcional"
+    String createdById "opcional"
+    String createdByName "opcional"
+    DateTime createdAt
+    DateTime closedAt "opcional · Cuándo se aprobó o canceló."
+    String closedById "opcional"
+    String closedByName "opcional"
+  }
+  StockCountItem {
+    String id PK
+    String countId FK
+    String productId FK
+    Decimal expectedStock "Stock del sistema cuando se inició el conteo."
+    Decimal countedStock "opcional · Lo que se contó; null = todavía sin contar (no se ajusta)."
+    Decimal unitCost "opcional · Costo promedio al iniciar, para valorar las diferencias."
+    Decimal appliedDelta "opcional · Stock que se aplicó al aprobar (null si no se ajustó)."
   }
   Supplier {
     String id PK
@@ -707,6 +756,15 @@ null = cualquier monto cuenta."
   Business ||--o{ StockMovement : "stockMovements"
   Product ||--o{ StockMovement : "stockMovements"
   Supplier |o--o{ StockMovement : "stockMovements"
+  StockCount |o--o{ StockMovement : "movements"
+  PurchaseOrder |o--o{ StockMovement : "movements"
+  Business ||--o{ PurchaseOrder : "purchaseOrders"
+  Supplier |o--o{ PurchaseOrder : "purchaseOrders"
+  PurchaseOrder ||--o{ PurchaseOrderItem : "items"
+  Product ||--o{ PurchaseOrderItem : "purchaseOrderItems"
+  Business ||--o{ StockCount : "stockCounts"
+  StockCount ||--o{ StockCountItem : "items"
+  Product ||--o{ StockCountItem : "stockCountItems"
   Business ||--o{ Supplier : "suppliers"
   Business ||--o{ CashExpense : "cashExpenses"
   CashSession ||--o{ CashExpense : "expenses"
@@ -777,6 +835,8 @@ La sede deportiva de un cliente. Cada administrador de negocio tiene exactamente
 - **CashExpense**: Tiene cero o muchos CashExpense (campo cashExpenses). Cada CashExpense apunta a este Business.
 - **CashMovement**: Tiene cero o muchos CashMovement (campo cashMovements). Cada CashMovement apunta a este Business.
 - **StockMovement**: Tiene cero o muchos StockMovement (campo stockMovements). Cada StockMovement apunta a este Business.
+- **StockCount**: Tiene cero o muchos StockCount (campo stockCounts). Cada StockCount apunta a este Business.
+- **PurchaseOrder**: Tiene cero o muchos PurchaseOrder (campo purchaseOrders). Cada PurchaseOrder apunta a este Business.
 - **Coupon**: Tiene cero o muchos Coupon (campo coupons). Cada Coupon apunta a este Business.
 - **CouponPayment**: Tiene cero o muchos CouponPayment (campo couponPayments). Cada CouponPayment apunta a este Business.
 - **Employee**: Tiene cero o muchos Employee (campo employees). Cada Employee apunta a este Business.
@@ -915,6 +975,8 @@ No se borra: se desactiva, para no romper las ventas que ya lo usan.
 - **PresentationUnit**: Pertenece siempre a un PresentationUnit mediante unitId; un PresentationUnit puede tener varios Product. No se puede borrar un PresentationUnit mientras tenga Product.
 - **SaleItem**: Tiene cero o muchos SaleItem (campo saleItems). Cada SaleItem apunta a este Product.
 - **StockMovement**: Tiene cero o muchos StockMovement (campo stockMovements). Cada StockMovement apunta a este Product.
+- **StockCountItem**: Tiene cero o muchos StockCountItem (campo stockCountItems). Cada StockCountItem apunta a este Product.
+- **PurchaseOrderItem**: Tiene cero o muchos PurchaseOrderItem (campo purchaseOrderItems). Cada PurchaseOrderItem apunta a este Product.
 
 ### Sale
 
@@ -1024,6 +1086,41 @@ Historial de existencias: cada cambio de stock de un producto.
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios StockMovement. Si se borra el Business, se borran también sus StockMovement.
 - **Product**: Pertenece siempre a un Product mediante productId; un Product puede tener varios StockMovement. Si se borra el Product, se borran también sus StockMovement.
 - **Supplier**: Puede pertenecer a un Supplier mediante supplierId; un Supplier puede tener varios StockMovement. Si se borra el Supplier, el StockMovement se conserva sin Supplier.
+- **StockCount**: Puede pertenecer a un StockCount mediante countId; un StockCount puede tener varios StockMovement. Si se borra el StockCount, el StockMovement se conserva sin StockCount.
+- **PurchaseOrder**: Puede pertenecer a un PurchaseOrder mediante purchaseOrderId; un PurchaseOrder puede tener varios StockMovement. Si se borra el PurchaseOrder, el StockMovement se conserva sin PurchaseOrder.
+
+### PurchaseOrder
+
+Orden de compra a un proveedor. Al recibir (total o parcial) cada línea entra al
+stock como una ENTRADA, con costo promedio ponderado, ligada a la orden.
+
+- **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios PurchaseOrder. Si se borra el Business, se borran también sus PurchaseOrder.
+- **Supplier**: Puede pertenecer a un Supplier mediante supplierId; un Supplier puede tener varios PurchaseOrder. Si se borra el Supplier, el PurchaseOrder se conserva sin Supplier.
+- **PurchaseOrderItem**: Tiene cero o muchos PurchaseOrderItem (campo items). Cada PurchaseOrderItem apunta a este PurchaseOrder.
+- **StockMovement**: Tiene cero o muchos StockMovement (campo movements). Cada StockMovement apunta a este PurchaseOrder.
+
+### PurchaseOrderItem
+
+Sin descripción.
+
+- **PurchaseOrder**: Pertenece siempre a un PurchaseOrder mediante orderId; un PurchaseOrder puede tener varios PurchaseOrderItem. Si se borra el PurchaseOrder, se borran también sus PurchaseOrderItem.
+- **Product**: Pertenece siempre a un Product mediante productId; un Product puede tener varios PurchaseOrderItem. Si se borra el Product, se borran también sus PurchaseOrderItem.
+
+### StockCount
+
+Toma física de inventario: foto del stock teórico, lo contado y la aprobación en bloque.
+Un negocio solo puede tener un conteo ABIERTO a la vez.
+
+- **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios StockCount. Si se borra el Business, se borran también sus StockCount.
+- **StockCountItem**: Tiene cero o muchos StockCountItem (campo items). Cada StockCountItem apunta a este StockCount.
+- **StockMovement**: Tiene cero o muchos StockMovement (campo movements). Cada StockMovement apunta a este StockCount.
+
+### StockCountItem
+
+Un producto dentro de un conteo, con su stock teórico congelado al iniciar.
+
+- **StockCount**: Pertenece siempre a un StockCount mediante countId; un StockCount puede tener varios StockCountItem. Si se borra el StockCount, se borran también sus StockCountItem.
+- **Product**: Pertenece siempre a un Product mediante productId; un Product puede tener varios StockCountItem. Si se borra el Product, se borran también sus StockCountItem.
 
 ### Supplier
 
@@ -1032,6 +1129,7 @@ Proveedor del negocio (bebidas, hielo, aseo…). No se borra: se desactiva.
 - **Business**: Pertenece siempre a un Business mediante businessId; un Business puede tener varios Supplier. Si se borra el Business, se borran también sus Supplier.
 - **CashExpense**: Tiene cero o muchos CashExpense (campo expenses). Cada CashExpense apunta a este Supplier.
 - **StockMovement**: Tiene cero o muchos StockMovement (campo stockMovements). Cada StockMovement apunta a este Supplier.
+- **PurchaseOrder**: Tiene cero o muchos PurchaseOrder (campo purchaseOrders). Cada PurchaseOrder apunta a este Supplier.
 - **CashShiftExpense**: Tiene cero o muchos CashShiftExpense (campo cashShiftExpenses). Cada CashShiftExpense apunta a este Supplier.
 
 ### CashExpense
@@ -1209,6 +1307,9 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 | `CashMovementType` | `INGRESO`, `RETIRO` |
 | `CashShiftCloseType` | `PARCIAL`, `FINAL` |
 | `StockMovementType` | `ENTRADA`, `AJUSTE`, `VENTA`, `ANULACION` |
+| `StockAdjustmentReason` | `CONTEO`, `ROTURA`, `VENCIDO`, `ROBO`, `CONSUMO_INTERNO`, `CORTESIA`, `OTRO` |
+| `PurchaseOrderStatus` | `PENDIENTE`, `PARCIAL`, `RECIBIDA`, `CANCELADA` |
+| `StockCountStatus` | `ABIERTO`, `APROBADO`, `CANCELADO` |
 | `SubscriptionPaymentMethod` | `TRANSFERENCIA`, `EFECTIVO`, `NEQUI`, `DAVIPLATA`, `BRE_B` |
 | `DiscountType` | `PERCENT`, `AMOUNT` |
 | `AuditCategory` | `ADMIN`, `SECURITY` |
@@ -1231,6 +1332,9 @@ Una reserva jugada y pagada en una tarjeta, con sus datos para ver el historial 
 - Product: (businessId, code)
 - Employee: (businessId, documentId)
 - CashRegister: (businessId, name)
+- PurchaseOrder: (businessId, number)
+- PurchaseOrderItem: (orderId, productId)
+- StockCountItem: (countId, productId)
 - Supplier: (businessId, name)
 - CouponCard: (couponId, customerId, cycle)
 - CouponStamp: (couponId, reservationKey)

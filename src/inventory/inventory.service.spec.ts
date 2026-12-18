@@ -6,7 +6,10 @@ import {
 } from '../../test/support/prisma-mock.js';
 import type { BusinessesService } from '../businesses/businesses.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { StockMovementType } from '../generated/prisma/enums.js';
+import {
+  StockAdjustmentReason,
+  StockMovementType,
+} from '../generated/prisma/enums.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from './inventory.service.js';
 import { restoreStockForSales, takeStockForSale } from './stock.js';
@@ -239,6 +242,29 @@ describe('InventoryService', () => {
       trackStock: true,
     });
     expect(result).toMatchObject({ quantity: -3, stockAfter: 17 });
+  });
+
+  it('el ajuste guarda el motivo elegido y, sin motivo, queda como conteo', async () => {
+    prisma.product.findUniqueOrThrow.mockResolvedValue({ stock: 20 });
+
+    await service.adjust('owner-1', {
+      productId: 'p-agua',
+      stock: 18,
+      reasonType: StockAdjustmentReason.ROTURA,
+      reason: 'Se cayó la caja',
+    });
+    expect(
+      prisma.stockMovement.create.mock.calls.at(-1)?.[0].data,
+    ).toMatchObject({ reason: 'ROTURA', note: 'Se cayó la caja' });
+
+    await service.adjust('owner-1', {
+      productId: 'p-agua',
+      stock: 15,
+      reason: 'Conteo físico',
+    });
+    expect(
+      prisma.stockMovement.create.mock.calls.at(-1)?.[0].data,
+    ).toMatchObject({ reason: 'CONTEO' });
   });
 
   it('un ajuste sin cambio no se registra', async () => {
