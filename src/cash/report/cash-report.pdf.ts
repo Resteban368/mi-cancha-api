@@ -203,7 +203,19 @@ const CUT_COLUMNS: Column<CashSessionDto['cuts'][number]>[] = [
   },
 ];
 
-const SESSIONS_COLUMNS: Column<CashSessionDto>[] = [
+const sessionColumns = (
+  registers?: Map<string, string>,
+): Column<CashSessionDto>[] => [
+  ...(registers
+    ? [
+        {
+          header: 'Caja',
+          weight: 1.3,
+          align: 'left' as const,
+          text: (s: CashSessionDto) => registers.get(s.id) ?? '',
+        },
+      ]
+    : []),
   {
     header: 'Apertura',
     weight: 1.4,
@@ -351,25 +363,28 @@ function renderMany(
     width,
   );
 
+  const columns = sessionColumns(report.registers);
   y = drawSectionTitle(doc, 'Cierres', y);
-  y = drawTable(doc, SESSIONS_COLUMNS, sessions, y, width, pageBottom);
+  y = drawTable(doc, columns, sessions, y, width, pageBottom);
   y = ensureRoom(doc, y + 4, ROW_HEIGHT, pageBottom);
   doc.rect(MARGIN, y, width, ROW_HEIGHT).fill('#ecfdf3');
-  const totals: Record<number, string> = {
-    0: `Total · ${sessions.length} ${sessions.length === 1 ? 'cierre' : 'cierres'}`,
-    3: formatMoney(sum((s) => s.openingCash)),
-    4: formatMoney(collected),
-    5: formatMoney(sum((s) => s.expensesTotal + s.cashOutTotal)),
-    6: formatMoney(sum((s) => s.expectedCash)),
-    7: formatMoney(sum((s) => s.countedCash ?? 0)),
-    8: formatMoney(difference),
+  const totals: Record<string, string> = {
+    Apertura: `Total · ${sessions.length} ${sessions.length === 1 ? 'cierre' : 'cierres'}`,
+    Base: formatMoney(sum((s) => s.openingCash)),
+    Cobrado: formatMoney(collected),
+    'Prov. y retiros': formatMoney(
+      sum((s) => s.expensesTotal + s.cashOutTotal),
+    ),
+    Esperado: formatMoney(sum((s) => s.expectedCash)),
+    Contado: formatMoney(sum((s) => s.countedCash ?? 0)),
+    Diferencia: formatMoney(difference),
   };
   drawRow(
     doc,
-    SESSIONS_COLUMNS,
-    columnWidths(SESSIONS_COLUMNS, width),
+    columns,
+    columnWidths(columns, width),
     y,
-    (_c, i) => totals[i] ?? '',
+    (c) => totals[c.header] ?? '',
     'Inter-Bold',
     INK,
   );
@@ -422,6 +437,9 @@ function renderSingle(
       label: 'Abrió',
       value: `${s.openedByName ?? '—'} · ${formatRowDate(s.openedAt)}`,
     },
+    ...(report.registers?.get(s.id)
+      ? [{ label: 'Caja', value: report.registers.get(s.id)! }]
+      : []),
     {
       label: 'Cerró',
       value: `${s.closedByName ?? '—'} · ${s.closedAt ? formatRowDate(s.closedAt) : '—'}`,

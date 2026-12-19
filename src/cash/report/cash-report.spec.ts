@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import type { CashSessionDto } from '../dto/cash.dto.js';
 import type { CashReport } from './cash-report.model.js';
 import { cashReportFilename } from './cash-report.model.js';
+import { CashReportService } from './cash-report.service.js';
 import { renderCashReportPdf } from './cash-report.pdf.js';
 
 function session(
@@ -100,5 +101,67 @@ describe('informe de cierres de caja', () => {
     );
     if (process.env.CASH_REPORT_OUT)
       writeFileSync(`${process.env.CASH_REPORT_OUT}/varios.pdf`, pdf);
+  });
+
+  it('con turnos de cajas múltiples muestra la caja de cada uno', async () => {
+    const registers = new Map([
+      ['s1', 'LA CANCHA'],
+      ['s2', 'Caja 2'],
+    ]);
+    const many = await renderCashReportPdf({
+      businessName: 'Canchas El Golazo',
+      generatedAt: new Date('2026-12-19T15:00:00Z'),
+      sessions: [session(1), session(2)],
+      detail: null,
+      registers,
+    });
+    const one = await renderCashReportPdf({
+      businessName: 'Canchas El Golazo',
+      generatedAt: new Date('2026-12-19T15:00:00Z'),
+      sessions: [session(1)],
+      detail: null,
+      registers,
+    });
+    expect(many.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(one.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('buildFromShifts presenta cada turno como un cierre', async () => {
+    const shift = {
+      id: 'sh1',
+      openingCash: 260000,
+      openedAt: new Date('2026-12-18T23:35:00Z'),
+      closedAt: new Date('2026-12-19T03:51:00Z'),
+      closeType: 'FINAL',
+      note: null,
+      expectedCash: 573400,
+      countedCash: 573400,
+      difference: 0,
+      summary: [
+        { code: 'EFECTIVO', name: 'Efectivo', count: 3, amount: 313400 },
+      ],
+      employee: { name: 'Jhan Muñoz' },
+      session: { registerId: 'r1', register: { name: 'LA CANCHA' } },
+      expenses: [],
+      movements: [],
+    };
+    const prisma = {
+      cashShift: { findMany: async () => [shift] },
+      business: { findUniqueOrThrow: async () => ({ name: 'Negocio' }) },
+      payment: { findMany: async () => [] },
+      sale: { findMany: async () => [] },
+    };
+    const service = new CashReportService(
+      prisma as never,
+      { requireSalesModule: async () => 'b1' } as never,
+    );
+    const report = await service.buildFromShifts('u1', ['sh1']);
+    expect(report.sessions[0].collected).toBe(313400);
+    expect(report.sessions[0].closedByName).toBe('Jhan Muñoz · cierre final');
+    expect(report.registers?.get('sh1')).toBe('LA CANCHA');
+    expect(report.detail?.payments).toEqual([]);
+    await expect(
+      service.buildFromShifts('u1', ['sh1', 'otro']),
+    ).rejects.toThrow('no existe');
   });
 });

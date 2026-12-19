@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -85,6 +86,15 @@ export class CashReportQueryDto {
   @ArrayMaxSize(MAX_REPORT_SESSIONS)
   @IsUUID('all', { each: true })
   ids: string[];
+
+  /**
+   * De dónde vienen los ids: `sessions` = cierres de la caja clásica (por defecto);
+   * `shifts` = turnos de cajero de las cajas múltiples.
+   */
+  @ApiProperty({ enum: ['sessions', 'shifts'], required: false })
+  @IsOptional()
+  @IsIn(['sessions', 'shifts'])
+  source: 'sessions' | 'shifts' = 'sessions';
 }
 
 export class CashMethodDto {

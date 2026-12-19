@@ -108,7 +108,11 @@ export class CashController {
     @CurrentUser() user: AuthPayload,
     @Query() query: CashReportQueryDto,
   ): Promise<StreamableFile> {
-    const file = await this.reportService.generate(user.sub, query.ids);
+    const file = await this.reportService.generate(
+      user.sub,
+      query.ids,
+      query.source,
+    );
     return new StreamableFile(file.buffer, {
       type: file.contentType,
       disposition: `attachment; filename="${file.filename}"`,

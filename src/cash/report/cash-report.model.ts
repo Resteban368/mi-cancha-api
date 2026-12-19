@@ -38,6 +38,8 @@ export interface CashReport {
   sessions: CashSessionDto[];
   /** Solo con un único cierre. */
   detail: CashReportDetail | null;
+  /** Cajas múltiples: nombre de la caja de cada turno (por id de turno). */
+  registers?: Map<string, string>;
 }
 
 export const formatQuantity = (value: number) =>
