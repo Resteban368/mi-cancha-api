@@ -42,7 +42,7 @@ type ExpenseRecord = Prisma.CashExpenseGetPayload<{
   include: typeof expenseInclude;
 }>;
 
-const sessionInclude = {
+export const sessionInclude = {
   expenses: { include: expenseInclude, orderBy: { createdAt: 'desc' } },
   movements: { orderBy: { createdAt: 'desc' } },
   cuts: { orderBy: { createdAt: 'desc' } },
@@ -570,7 +570,10 @@ function toSupplierDto(s: {
 }
 
 /** Con [live] (caja abierta) los totales son hasta ahora; si no, los del cierre. */
-function toDto(s: SessionRecord, live?: CashMethodDto[]): CashSessionDto {
+export function toDto(
+  s: SessionRecord,
+  live?: CashMethodDto[],
+): CashSessionDto {
   const methods =
     live ?? (s.summary as unknown as CashMethodDto[] | null) ?? [];
   const openingCash = Number(s.openingCash);

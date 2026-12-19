@@ -7,20 +7,28 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { AuthPayload } from '../common/auth/auth-payload.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { Roles } from '../common/auth/roles.decorator.js';
 import type { Page } from '../common/dto/page.dto.js';
 import { UserRole } from '../generated/prisma/enums.js';
 import { CashService } from './cash.service.js';
+import { CashReportService } from './report/cash-report.service.js';
 import {
   CashCurrentDto,
   CashCutDto,
   CreateCashCutDto,
   CashExpenseDto,
   CashSessionDto,
+  CashReportQueryDto,
   CashSessionsQueryDto,
   CloseCashDto,
   CashMovementDto,
@@ -39,7 +47,10 @@ import {
 @Roles([UserRole.ADMIN_NEGOCIO])
 @Controller('business/cash')
 export class CashController {
-  constructor(private readonly cashService: CashService) {}
+  constructor(
+    private readonly cashService: CashService,
+    private readonly reportService: CashReportService,
+  ) {}
 
   @Get('current')
   @ApiOperation({
@@ -85,6 +96,23 @@ export class CashController {
     @Query() query: CashSessionsQueryDto,
   ): Promise<Page<CashSessionDto>> {
     return this.cashService.history(user.sub, query);
+  }
+
+  @Get('report')
+  @ApiOperation({
+    summary:
+      'Informe en PDF de uno o varios cierres: con uno, todo lo que se procesó en el turno; con varios, el resumen de cada cierre',
+  })
+  @ApiProduces('application/pdf')
+  async report(
+    @CurrentUser() user: AuthPayload,
+    @Query() query: CashReportQueryDto,
+  ): Promise<StreamableFile> {
+    const file = await this.reportService.generate(user.sub, query.ids);
+    return new StreamableFile(file.buffer, {
+      type: file.contentType,
+      disposition: `attachment; filename="${file.filename}"`,
+    });
   }
 
   @Post('expenses')

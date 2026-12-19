@@ -1,6 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsEnum,
   IsNumber,
@@ -63,6 +66,26 @@ export class CreateCashCutDto {
 }
 
 export class CashSessionsQueryDto extends PageQueryDto {}
+
+/** Máximo de cierres en un informe. */
+export const MAX_REPORT_SESSIONS = 100;
+
+export class CashReportQueryDto {
+  /** Ids de los cierres, separados por coma. Uno = informe detallado del día; varios = resumen. */
+  @Transform(({ value }) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean)
+      : value,
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_REPORT_SESSIONS)
+  @IsUUID('all', { each: true })
+  ids: string[];
+}
 
 export class CashMethodDto {
   /** Código del método de pago. */
