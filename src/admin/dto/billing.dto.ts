@@ -261,6 +261,24 @@ export class SubscriptionPaymentDto {
   createdAt: Date;
 }
 
+/** Un pago tal como lo ve el negocio: sin la nota interna, la cuenta receptora ni quién lo registró. */
+export class BusinessPaymentDto {
+  id: string;
+  number: number;
+  paidAt: Date;
+  planName: string;
+  courts: number | null;
+  months: number;
+  periodStart: Date;
+  periodEnd: Date;
+  /** Descuento de todo el pago, en COP. */
+  discountTotal: number;
+  /** Lo que correspondía pagar (0 en los pagos anteriores al desglose). */
+  totalDue: number;
+  /** Lo que se pagó. */
+  amount: number;
+}
+
 export class SubscriptionPaymentPageDto {
   items: SubscriptionPaymentDto[];
   total: number;

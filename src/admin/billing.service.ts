@@ -27,6 +27,7 @@ import { ClientsService } from './clients.service.js';
 import {
   BillingOverviewDto,
   BillingOverviewQueryDto,
+  BusinessPaymentDto,
   CASH_METHODS,
   DueClientDto,
   InactiveClientDto,
@@ -314,8 +315,47 @@ export class BillingService {
   async invoice(
     paymentId: string,
   ): Promise<{ filename: string; buffer: Buffer }> {
-    const row = await this.prisma.subscriptionPayment.findUnique({
-      where: { id: paymentId },
+    return this.renderInvoice({ id: paymentId }, { withNote: true });
+  }
+
+  /** El comprobante para el propio negocio: solo de sus pagos y sin la nota interna. */
+  async ownInvoice(
+    ownerId: string,
+    paymentId: string,
+  ): Promise<{ filename: string; buffer: Buffer }> {
+    return this.renderInvoice(
+      { id: paymentId, business: { ownerId } },
+      { withNote: false },
+    );
+  }
+
+  /** Historial de facturación del propio negocio, del más reciente al más antiguo. */
+  async ownPayments(ownerId: string): Promise<BusinessPaymentDto[]> {
+    const rows = await this.prisma.subscriptionPayment.findMany({
+      where: { business: { ownerId } },
+      orderBy: { paidAt: 'desc' },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      number: row.number,
+      paidAt: row.paidAt,
+      planName: row.planName,
+      courts: row.courts,
+      months: row.months,
+      periodStart: row.periodStart,
+      periodEnd: row.periodEnd,
+      discountTotal: discountTotalOf(row),
+      totalDue: row.totalDue,
+      amount: row.amount,
+    }));
+  }
+
+  private async renderInvoice(
+    where: Prisma.SubscriptionPaymentWhereInput,
+    { withNote }: { withNote: boolean },
+  ): Promise<{ filename: string; buffer: Buffer }> {
+    const row = await this.prisma.subscriptionPayment.findFirst({
+      where,
       include: {
         business: {
           select: {
@@ -340,7 +380,7 @@ export class BillingService {
     return {
       filename: `comprobante-${invoiceCode(row.number)}-${slug}.pdf`,
       buffer: await renderInvoicePdf({
-        payment: toPaymentDto(row),
+        payment: { ...toPaymentDto(row), ...(!withNote && { note: null }) },
         client: {
           ownerName: business.owner.displayName,
           phone: business.owner.phone,

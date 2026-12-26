@@ -285,7 +285,7 @@ describe('BillingService', () => {
 
   describe('invoice', () => {
     it('genera el PDF del pago con su consecutivo en el nombre', async () => {
-      prisma.subscriptionPayment.findUnique = vi.fn().mockResolvedValue({
+      prisma.subscriptionPayment.findFirst.mockResolvedValue({
         id: 'pay-1',
         number: 12,
         businessId: 'biz-1',
@@ -318,6 +318,43 @@ describe('BillingService', () => {
 
       expect(filename).toBe('comprobante-MC-000012-canchas-nino.pdf');
       expect(buffer.subarray(0, 4).toString()).toBe('%PDF');
+    });
+  });
+
+  describe('historial del negocio', () => {
+    it('solo busca el comprobante entre los pagos de ese dueño', async () => {
+      prisma.subscriptionPayment.findFirst.mockResolvedValue(null);
+
+      await expect(service.ownInvoice('dueno-1', 'pago-ajeno')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(
+        prisma.subscriptionPayment.findFirst.mock.calls[0][0].where,
+      ).toEqual({ id: 'pago-ajeno', business: { ownerId: 'dueno-1' } });
+    });
+
+    it('no entrega la nota, la cuenta ni quién registró el pago', async () => {
+      prisma.subscriptionPayment.findMany.mockResolvedValue([
+        {
+          id: 'p1',
+          number: 1,
+          amount: 80_000,
+          account: 'Nequi 300',
+          note: 'apunte interno',
+          createdById: 'admin-1',
+          months: 1,
+          planMonthly: 90_000,
+          salesModuleMonthly: 0,
+          totalDue: 80_000,
+        },
+      ]);
+
+      const [payment] = await service.ownPayments('dueno-1');
+
+      expect(payment.discountTotal).toBe(10_000);
+      expect(payment).not.toHaveProperty('note');
+      expect(payment).not.toHaveProperty('account');
+      expect(payment).not.toHaveProperty('createdById');
     });
   });
 

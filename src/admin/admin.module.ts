@@ -6,6 +6,7 @@ import { RefundsModule } from '../refunds/refunds.module.js';
 import { ReservationsModule } from '../reservations/reservations.module.js';
 import { AdminController } from './admin.controller.js';
 import { BillingController } from './billing.controller.js';
+import { BusinessBillingController } from './business-billing.controller.js';
 import { BillingService } from './billing.service.js';
 import { ClientsService } from './clients.service.js';
 import { DashboardService } from './dashboard.service.js';
@@ -27,6 +28,7 @@ import { WidgetStatsService } from './widget-stats.service.js';
   controllers: [
     AdminController,
     BillingController,
+    BusinessBillingController,
     ImpersonationController,
     WidgetController,
   ],
