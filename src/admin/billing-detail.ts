@@ -1,4 +1,5 @@
 import {
+  discountAmountOf,
   monthlyBill,
   type SubscriptionDiscount,
 } from '../common/plan-pricing.js';
@@ -13,13 +14,15 @@ export interface BillBreakdown {
   planMonthly: number;
   /** Módulo Ventas e inventario por mes (0 si no lo tiene o el plan es gratis). */
   salesModuleMonthly: number;
-  /** Descuento por mes, en COP. */
+  /** Descuento por mes, en COP (promedio si es un descuento único sobre el total). */
   discountMonthly: number;
+  /** Descuento de todo el cobro (todos los meses), en COP. */
+  discountTotal: number;
   /** El descuento en palabras: «10 %», «Descuento fijo · Cliente nuevo». */
   discountLabel: string | null;
   /** Lo que paga al mes ya con módulos y descuento. */
   monthlyTotal: number;
-  /** monthlyTotal × months: lo que correspondía pagar. */
+  /** Lo que correspondía pagar por todos los meses, ya con el descuento. */
   totalDue: number;
 }
 
@@ -34,6 +37,28 @@ export function discountLabelOf(
   return reason ? `${base} · ${reason}` : base;
 }
 
+/**
+ * Descuento acordado al registrar un cobro: solo vale para ese pago y reemplaza al fijo del
+ * cliente. En COP se resta una vez del total de todos los meses; valor 0 = sin descuento.
+ */
+export interface OneOffDiscount {
+  discountType: 'PERCENT' | 'AMOUNT';
+  discountValue: number;
+  discountReason?: string | null;
+}
+
+/** Lo que se descontó en un pago ya guardado; 0 en los pagos anteriores al desglose. */
+export function discountTotalOf(payment: {
+  planMonthly: number;
+  salesModuleMonthly: number;
+  months: number;
+  totalDue: number;
+}): number {
+  const gross =
+    (payment.planMonthly + payment.salesModuleMonthly) * payment.months;
+  return gross > 0 ? gross - payment.totalDue : 0;
+}
+
 export function breakdownOf(input: {
   planName: string;
   courts: number | null;
@@ -43,23 +68,33 @@ export function breakdownOf(input: {
   salesModulePrice: number;
   discount?:
     (Partial<SubscriptionDiscount> & { discountReason?: string | null }) | null;
+  oneOff?: OneOffDiscount | null;
 }): BillBreakdown {
+  const { months, oneOff } = input;
   const bill = monthlyBill(
     input.planMonthly,
     input.salesModuleEnabled,
     input.salesModulePrice,
-    input.discount,
+    oneOff ? null : input.discount,
   );
+  const gross = (input.planMonthly + bill.salesModulePrice) * months;
+  const discountTotal = oneOff
+    ? discountAmountOf(gross, oneOff)
+    : bill.discountAmount * months;
+  const totalDue = gross - discountTotal;
   return {
     planName: input.planName,
     courts: input.courts,
-    months: input.months,
+    months,
     planMonthly: input.planMonthly,
     salesModuleMonthly: bill.salesModulePrice,
-    discountMonthly: bill.discountAmount,
+    discountMonthly: Math.round(discountTotal / months),
+    discountTotal,
     discountLabel:
-      bill.discountAmount > 0 ? discountLabelOf(input.discount ?? {}) : null,
-    monthlyTotal: bill.totalMonthlyPrice,
-    totalDue: bill.totalMonthlyPrice * input.months,
+      discountTotal > 0
+        ? discountLabelOf(oneOff ?? input.discount ?? {})
+        : null,
+    monthlyTotal: Math.round(totalDue / months),
+    totalDue,
   };
 }

@@ -483,9 +483,12 @@ function PaymentsTable() {
                     <span className="block text-xs text-fg-3">hasta {formatDate(p.periodEnd)}</span>
                   </Td>
                   <Td align="right">
-                    <Button size="sm" variant="ghost" onClick={() => setDetail(p)}>
-                      Ver
-                    </Button>
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => setDetail(p)}>
+                        Ver
+                      </Button>
+                      <InvoiceButton payment={p} variant="ghost" />
+                    </div>
                   </Td>
                 </tr>
               ))}
@@ -496,6 +499,35 @@ function PaymentsTable() {
       )}
       <PaymentDetailModal payment={detail} onClose={() => setDetail(null)} />
     </Card>
+  );
+}
+
+/** Descarga el comprobante en PDF de un pago, para enviárselo al cliente. */
+function InvoiceButton({ payment, variant }: { payment: SubscriptionPayment; variant?: 'ghost' }) {
+  const notify = useToast();
+  const [busy, setBusy] = useState(false);
+
+  async function download() {
+    setBusy(true);
+    try {
+      const { blob, filename } = await apiBlob(`/admin/billing/payments/${payment.id}/invoice`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename ?? 'comprobante-mi-cancha.pdf';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      notify(errorMessage(e), 'danger');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button size="sm" variant={variant} loading={busy} onClick={() => void download()}>
+      {variant ? 'PDF' : 'Descargar comprobante'}
+    </Button>
   );
 }
 
@@ -533,7 +565,8 @@ function PaymentDetailModal({ payment, onClose }: { payment: SubscriptionPayment
               </>
             )}
           </dl>
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <InvoiceButton payment={payment} />
             <Button onClick={onClose}>Cerrar</Button>
           </div>
         </div>

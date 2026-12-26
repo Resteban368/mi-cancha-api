@@ -1227,6 +1227,8 @@ enum SubscriptionPaymentMethod {
 /// registrarlo se renueva el plan por los meses pagados.
 model SubscriptionPayment {
   id                 String                    @id @default(uuid())
+  /// Consecutivo del comprobante de pago (MC-000001), único en toda la plataforma.
+  number             Int                       @unique @default(autoincrement())
   businessId         String
   business           Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
   /// Lo que pagó, en COP.

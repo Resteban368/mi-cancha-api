@@ -534,6 +534,7 @@ en las renovaciones y se borra al cambiar de plan."
   }
   SubscriptionPayment {
     String id PK
+    Int number UK "Consecutivo del comprobante de pago (MC-000001), único en toda la plataforma."
     String businessId FK
     Int amount "Lo que pagó, en COP."
     SubscriptionPaymentMethod method

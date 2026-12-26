@@ -13,6 +13,8 @@ export interface PaymentTarget {
   businessName: string;
 }
 
+type DiscountType = 'PERCENT' | 'AMOUNT';
+
 const MONTH_OPTIONS = [1, 2, 3, 6, 12, 24];
 
 /**
@@ -140,11 +142,24 @@ function PaymentForm({
   const [paidAt, setPaidAt] = useState(todayInBogota());
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // null = no se ha tocado: se aplica el descuento fijo del cliente, si tiene.
+  const [discount, setDiscount] = useState<{ type: DiscountType; value: string } | null>(null);
+  const [discountReason, setDiscountReason] = useState('');
 
   // Lo que toca cobrar según el plan, las canchas y los meses elegidos.
   const quoteParams = new URLSearchParams({ months: String(months) });
   if (planId) quoteParams.set('planId', planId);
   if (courts) quoteParams.set('courts', courts);
+  const discountNumber = Number(discount?.value ?? 0);
+  const discountValid =
+    !discount ||
+    (Number.isInteger(discountNumber) && discountNumber >= 0 && (discount.type === 'AMOUNT' || discountNumber <= 100));
+  // Vacío o 0 = cobrar sin descuento.
+  const override = discount && discountValid ? { discountType: discount.type, discountValue: discountNumber } : null;
+  if (override) {
+    quoteParams.set('discountType', override.discountType);
+    quoteParams.set('discountValue', String(override.discountValue));
+  }
   const quote = useApi<PaymentQuote>(`/admin/clients/${target.businessId}/payment-quote?${quoteParams}`);
   const q = quote.data;
   const needsPlan = q?.needsPlan ?? false;
@@ -158,11 +173,24 @@ function PaymentForm({
     if (!amountTouched && q) setAmount(q.totalDue > 0 ? String(q.totalDue) : '');
   }, [q, amountTouched]);
 
+  // El fijo en COP es por mes; aquí el descuento es sobre todo el cobro.
+  const shownDiscount = discount ?? {
+    type: q?.fixedDiscountType ?? 'PERCENT',
+    value: q?.fixedDiscountValue
+      ? String(q.fixedDiscountType === 'AMOUNT' ? q.discountTotal : q.fixedDiscountValue)
+      : '',
+  };
+  function changeDiscount(next: { type: DiscountType; value: string }) {
+    setDiscount(next);
+    setAmountTouched(false);
+  }
+
   const isCash = method === 'EFECTIVO';
   const amountNumber = Number(amount);
   const ready = !!q && !quote.loading && (!needsPlan || (!!planId && q.totalDue > 0));
   const valid =
     ready &&
+    discountValid &&
     amount !== '' &&
     Number.isInteger(amountNumber) &&
     amountNumber >= 0 &&
@@ -180,6 +208,8 @@ function PaymentForm({
           reference: reference.trim() || undefined,
           paidAt,
           months,
+          ...override,
+          discountReason: (override && discountReason.trim()) || undefined,
           note: note.trim() || undefined,
           ...(needsPlan && {
             planId,
@@ -200,6 +230,15 @@ function PaymentForm({
   return (
     <div className="flex flex-col gap-4">
       {quote.error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{quote.error}</p>}
+
+      {q && q.currentMonthly !== null && (
+        <div className="flex items-baseline justify-between gap-4 rounded-lg border border-border px-4 py-3">
+          <span className="text-sm text-fg-2">
+            Mensualidad actual <span className="block text-xs text-fg-3">{q.currentPlanName}</span>
+          </span>
+          <span className="tabular text-xl font-semibold text-fg">{formatCop(q.currentMonthly)}</span>
+        </div>
+      )}
 
       {needsPlan && (
         <>
@@ -263,6 +302,47 @@ function PaymentForm({
           </Select>
         )}
       </Field>
+
+      <Field
+        label="Descuento de este pago (opcional)"
+        hint={
+          discountValid
+            ? 'Solo para este cobro. En COP se resta una vez del total.'
+            : 'Escribe un número entero; el porcentaje va hasta 100.'
+        }
+      >
+        {(id) => (
+          <div className="flex gap-2">
+            <Select
+              aria-label="Tipo de descuento"
+              className="w-24"
+              value={shownDiscount.type}
+              disabled={busy}
+              onChange={(e) => changeDiscount({ type: e.target.value as DiscountType, value: '' })}
+            >
+              <option value="PERCENT">%</option>
+              <option value="AMOUNT">COP</option>
+            </Select>
+            <Input
+              id={id}
+              type="number"
+              min={0}
+              max={shownDiscount.type === 'PERCENT' ? 100 : undefined}
+              inputMode="numeric"
+              value={shownDiscount.value}
+              disabled={busy}
+              onChange={(e) => changeDiscount({ type: shownDiscount.type, value: e.target.value })}
+            />
+          </div>
+        )}
+      </Field>
+      {override && override.discountValue > 0 && (
+        <Field label="Motivo del descuento (opcional)">
+          {(id) => (
+            <Input id={id} maxLength={120} value={discountReason} disabled={busy} onChange={(e) => setDiscountReason(e.target.value)} />
+          )}
+        </Field>
+      )}
 
       {!q ? (
         <Skeleton className="h-40" />

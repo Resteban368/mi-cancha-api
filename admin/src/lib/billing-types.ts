@@ -10,6 +10,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 
 export interface SubscriptionPayment {
   id: string;
+  number: number;
   businessId: string;
   businessName: string;
   amount: number;
@@ -26,6 +27,7 @@ export interface SubscriptionPayment {
   planMonthly: number;
   salesModuleMonthly: number;
   discountMonthly: number;
+  discountTotal: number;
   discountLabel: string | null;
   /** Lo que correspondía pagar por todos los meses; `amount` es lo que se pagó. */
   totalDue: number;
@@ -46,8 +48,12 @@ export interface PaymentQuote {
   planMonthly: number;
   salesModuleMonthly: number;
   discountMonthly: number;
+  discountTotal: number;
   discountLabel: string | null;
   monthlyTotal: number;
+  currentMonthly: number | null;
+  fixedDiscountType: 'PERCENT' | 'AMOUNT' | null;
+  fixedDiscountValue: number | null;
   totalDue: number;
 }
 

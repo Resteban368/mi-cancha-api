@@ -283,6 +283,44 @@ describe('BillingService', () => {
     });
   });
 
+  describe('invoice', () => {
+    it('genera el PDF del pago con su consecutivo en el nombre', async () => {
+      prisma.subscriptionPayment.findUnique = vi.fn().mockResolvedValue({
+        id: 'pay-1',
+        number: 12,
+        businessId: 'biz-1',
+        amount: 80_000,
+        method: SubscriptionPaymentMethod.EFECTIVO,
+        account: null,
+        reference: null,
+        paidAt: new Date(),
+        months: 1,
+        periodStart: new Date(),
+        periodEnd: inDays(30),
+        planName: 'Pro',
+        courts: null,
+        planMonthly: 90_000,
+        salesModuleMonthly: 0,
+        discountMonthly: 10_000,
+        discountLabel: 'Descuento fijo',
+        totalDue: 80_000,
+        note: null,
+        createdAt: new Date(),
+        business: {
+          name: 'Canchas Niño',
+          address: 'Cra 1',
+          city: null,
+          owner: { displayName: 'Ana', phone: null, email: null },
+        },
+      });
+
+      const { filename, buffer } = await service.invoice('pay-1');
+
+      expect(filename).toBe('comprobante-MC-000012-canchas-nino.pdf');
+      expect(buffer.subarray(0, 4).toString()).toBe('%PDF');
+    });
+  });
+
   describe('desglose del cobro', () => {
     const plan = (over = {}) => ({
       id: 'plan-1',
@@ -344,6 +382,39 @@ describe('BillingService', () => {
         monthlyTotal: 70_000,
         totalDue: 210_000,
       });
+    });
+
+    it('un descuento único en COP reemplaza al fijo y se resta una vez del total', async () => {
+      prisma.business.findUnique.mockResolvedValue(
+        business(paid({ discountType: 'AMOUNT', discountValue: 20_000 })),
+      );
+
+      const quote = await service.quote('biz-1', {
+        months: 3,
+        discountType: 'AMOUNT',
+        discountValue: 10_000,
+      });
+
+      expect(quote).toMatchObject({
+        currentMonthly: 70_000,
+        discountTotal: 10_000,
+        totalDue: 260_000,
+      });
+    });
+
+    it('un descuento único en 0 cobra sin el fijo', async () => {
+      prisma.business.findUnique.mockResolvedValue(
+        business(paid({ discountType: 'PERCENT', discountValue: 10 })),
+      );
+
+      const quote = await service.quote('biz-1', {
+        months: 1,
+        discountType: 'PERCENT',
+        discountValue: 0,
+      });
+
+      expect(quote.totalDue).toBe(90_000);
+      expect(quote.discountLabel).toBeNull();
     });
 
     it('un descuento en porcentaje se calcula sobre plan + módulo', async () => {

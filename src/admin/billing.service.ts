@@ -15,7 +15,13 @@ import {
 } from '../common/plan-pricing.js';
 import { isInGrace, isPlanExpired } from '../common/trial.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { breakdownOf, type BillBreakdown } from './billing-detail.js';
+import {
+  breakdownOf,
+  discountTotalOf,
+  type BillBreakdown,
+  type OneOffDiscount,
+} from './billing-detail.js';
+import { invoiceCode, renderInvoicePdf } from './billing-invoice.pdf.js';
 import { renderBillingPdf, type BillingReport } from './billing-report.js';
 import { ClientsService } from './clients.service.js';
 import {
@@ -91,6 +97,7 @@ export class BillingService {
       }
     }
 
+    const oneOff = oneOffOf(dto);
     const months = dto.months ?? 1;
     const now = new Date();
     const before = business.subscription;
@@ -108,7 +115,7 @@ export class BillingService {
       months,
     });
 
-    const detail = await this.currentBreakdown(businessId, months);
+    const detail = await this.currentBreakdown(businessId, months, oneOff);
 
     const payment = await this.prisma.subscriptionPayment.create({
       data: {
@@ -155,6 +162,7 @@ export class BillingService {
       },
     });
     if (!business) throw new NotFoundException('El cliente no existe');
+    const oneOff = oneOffOf(query);
     const current = business.subscription;
     const paidCurrent = current && !current.trialEndsAt ? current : null;
     const base = {
@@ -164,6 +172,15 @@ export class BillingService {
       activeCourts: business._count.courts,
       months: query.months,
     };
+    const salesPrice = await salesModuleListPrice(this.prisma);
+    const currentMonthly = paidCurrent
+      ? monthlyBill(
+          subscriptionTerms(paidCurrent).monthlyPrice,
+          business.salesModuleEnabled,
+          salesPrice,
+          paidCurrent,
+        ).totalMonthlyPrice
+      : null;
 
     // En prueba o sin plan hay que elegir cuál paga; mientras no, no hay nada que cobrar.
     if (!query.planId && !paidCurrent) {
@@ -175,7 +192,11 @@ export class BillingService {
         planMonthly: 0,
         salesModuleMonthly: 0,
         discountMonthly: 0,
+        discountTotal: 0,
         discountLabel: null,
+        currentMonthly,
+        fixedDiscountType: null,
+        fixedDiscountValue: null,
         monthlyTotal: 0,
         totalDue: 0,
       };
@@ -210,16 +231,25 @@ export class BillingService {
       months: query.months,
       planMonthly,
       salesModuleEnabled: business.salesModuleEnabled,
-      salesModulePrice: await salesModuleListPrice(this.prisma),
+      salesModulePrice: salesPrice,
       discount: samePlan ? paidCurrent : null,
+      oneOff,
     });
-    return { ...base, needsPlan: !paidCurrent, ...breakdown };
+    return {
+      ...base,
+      needsPlan: !paidCurrent,
+      currentMonthly,
+      fixedDiscountType: samePlan ? paidCurrent.discountType : null,
+      fixedDiscountValue: samePlan ? paidCurrent.discountValue : null,
+      ...breakdown,
+    };
   }
 
   /** El desglose de lo que corresponde pagar según la suscripción tal como quedó. */
   private async currentBreakdown(
     businessId: string,
     months: number,
+    oneOff: OneOffDiscount | null,
   ): Promise<BillBreakdown | null> {
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
@@ -238,6 +268,7 @@ export class BillingService {
       salesModuleEnabled: business.salesModuleEnabled,
       salesModulePrice: await salesModuleListPrice(this.prisma),
       discount: subscription,
+      oneOff,
     });
   }
 
@@ -279,6 +310,48 @@ export class BillingService {
     };
   }
 
+  /** Comprobante en PDF de un pago, para descargarlo y enviarlo al cliente. */
+  async invoice(
+    paymentId: string,
+  ): Promise<{ filename: string; buffer: Buffer }> {
+    const row = await this.prisma.subscriptionPayment.findUnique({
+      where: { id: paymentId },
+      include: {
+        business: {
+          select: {
+            name: true,
+            address: true,
+            city: { select: { name: true } },
+            owner: {
+              select: { displayName: true, phone: true, email: true },
+            },
+          },
+        },
+      },
+    });
+    if (!row) throw new NotFoundException('El pago no existe');
+    const { business } = row;
+    const slug = business.name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    return {
+      filename: `comprobante-${invoiceCode(row.number)}-${slug}.pdf`,
+      buffer: await renderInvoicePdf({
+        payment: toPaymentDto(row),
+        client: {
+          ownerName: business.owner.displayName,
+          phone: business.owner.phone,
+          email: business.owner.email,
+          address: business.address,
+          city: business.city?.name ?? null,
+        },
+      }),
+    };
+  }
+
   /** Informe de cobros en PDF con los mismos filtros de la lista (hasta 5.000 pagos). */
   async report(
     query: PaymentsReportQueryDto,
@@ -311,10 +384,7 @@ export class BillingService {
         count: items.length,
         amount: items.reduce((sum, p) => sum + p.amount, 0),
         totalDue: items.reduce((sum, p) => sum + p.totalDue, 0),
-        discount: items.reduce(
-          (sum, p) => sum + p.discountMonthly * p.months,
-          0,
-        ),
+        discount: items.reduce((sum, p) => sum + p.discountTotal, 0),
       },
       byMethod: [...byMethod]
         .map(([method, v]) => ({ method, ...v }))
@@ -489,6 +559,20 @@ export class BillingService {
   }
 }
 
+/** El descuento de este cobro que venga en la petición, ya validado. */
+function oneOffOf(input: {
+  discountType?: 'PERCENT' | 'AMOUNT';
+  discountValue?: number;
+  discountReason?: string;
+}): OneOffDiscount | null {
+  const { discountType, discountValue = 0, discountReason } = input;
+  if (!discountType) return null;
+  if (discountType === 'PERCENT' && discountValue > 100) {
+    throw new BadRequestException('El descuento no puede pasar del 100 %');
+  }
+  return { discountType, discountValue, discountReason };
+}
+
 /** «2026-12-13» (sin hora) se guarda a mediodía de Colombia para que el día no se corra al mostrarlo. */
 function paidAtOf(value: string | undefined, now: Date): Date {
   if (!value) return now;
@@ -531,6 +615,7 @@ function paymentsWhere(query: {
 function toPaymentDto(row: PaymentRow): SubscriptionPaymentDto {
   return {
     id: row.id,
+    number: row.number,
     businessId: row.businessId,
     businessName: row.business.name,
     amount: row.amount,
@@ -546,6 +631,7 @@ function toPaymentDto(row: PaymentRow): SubscriptionPaymentDto {
     planMonthly: row.planMonthly,
     salesModuleMonthly: row.salesModuleMonthly,
     discountMonthly: row.discountMonthly,
+    discountTotal: discountTotalOf(row),
     discountLabel: row.discountLabel,
     totalDue: row.totalDue,
     note: row.note,

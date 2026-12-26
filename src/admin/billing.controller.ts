@@ -58,6 +58,18 @@ export class BillingController {
     });
   }
 
+  @Get('billing/payments/:id/invoice')
+  @ApiOperation({ summary: 'Comprobante de un pago en PDF' })
+  async invoice(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    const { filename, buffer } = await this.billing.invoice(id);
+    return new StreamableFile(buffer, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${filename}"`,
+    });
+  }
+
   @Get('billing/payments')
   @ApiOperation({ summary: 'Pagos de suscripciones registrados' })
   payments(

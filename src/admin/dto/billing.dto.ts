@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -11,6 +12,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { PageQueryDto } from '../../common/dto/page.dto.js';
 import { SubscriptionPaymentMethod } from '../../generated/prisma/enums.js';
@@ -77,6 +79,27 @@ export class RegisterPaymentDto {
   @Min(1)
   @Max(MAX_PRICED_COURTS)
   courts?: number;
+
+  /**
+   * Descuento solo para este cobro; reemplaza al fijo del cliente. Sin él se aplica el fijo.
+   */
+  @ApiProperty({ enum: ['PERCENT', 'AMOUNT'], required: false })
+  @IsOptional()
+  @IsIn(['PERCENT', 'AMOUNT'])
+  discountType?: 'PERCENT' | 'AMOUNT';
+
+  /** Porcentaje (0 a 100) o COP sobre el total de todos los meses. 0 = sin descuento. */
+  @ValidateIf((o: { discountType?: string }) => o.discountType !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000_000)
+  discountValue?: number;
+
+  /** Motivo del descuento de este cobro. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  discountReason?: string;
 
   @IsOptional()
   @IsString()
@@ -145,6 +168,22 @@ export class PaymentQuoteQueryDto {
   @Min(1)
   @Max(MAX_PRICED_COURTS)
   courts?: number;
+
+  /**
+   * Descuento solo para este cobro; reemplaza al fijo del cliente. Sin él se aplica el fijo.
+   */
+  @ApiProperty({ enum: ['PERCENT', 'AMOUNT'], required: false })
+  @IsOptional()
+  @IsIn(['PERCENT', 'AMOUNT'])
+  discountType?: 'PERCENT' | 'AMOUNT';
+
+  /** Porcentaje (0 a 100) o COP sobre el total de todos los meses. 0 = sin descuento. */
+  @ValidateIf((o: { discountType?: string }) => o.discountType !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000_000)
+  discountValue?: number;
 }
 
 /** Cuánto corresponde cobrar a un cliente por N meses, desglosado. */
@@ -163,8 +202,14 @@ export class PaymentQuoteDto {
   planMonthly: number;
   salesModuleMonthly: number;
   discountMonthly: number;
+  discountTotal: number;
   discountLabel: string | null;
   monthlyTotal: number;
+  /** Lo que paga hoy al mes con su plan vigente, módulo y descuento fijo; null sin plan de pago. */
+  currentMonthly: number | null;
+  /** Descuento fijo que se aplicaría a este plan, para precargarlo en el cobro. */
+  fixedDiscountType: 'PERCENT' | 'AMOUNT' | null;
+  fixedDiscountValue: number | null;
   totalDue: number;
 }
 
@@ -188,6 +233,8 @@ export class BillingOverviewQueryDto {
 
 export class SubscriptionPaymentDto {
   id: string;
+  /** Consecutivo del comprobante. */
+  number: number;
   businessId: string;
   businessName: string;
   amount: number;
@@ -205,6 +252,8 @@ export class SubscriptionPaymentDto {
   planMonthly: number;
   salesModuleMonthly: number;
   discountMonthly: number;
+  /** Descuento de todo el pago. */
+  discountTotal: number;
   discountLabel: string | null;
   /** Lo que correspondía pagar por todos los meses; `amount` es lo que se pagó. */
   totalDue: number;

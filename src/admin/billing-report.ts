@@ -112,11 +112,11 @@ const COLUMNS: Column<SubscriptionPaymentDto>[] = [
     text: (p) => money(detail(p, p.salesModuleMonthly)),
   },
   {
-    header: 'Descuento',
+    header: 'Desc. total',
     weight: 1.15,
     align: 'right',
     text: (p) => {
-      const value = detail(p, p.discountMonthly);
+      const value = detail(p, p.discountTotal);
       if (value === null) return '—';
       return value === 0 ? '$ 0' : `- ${formatMoney(value)}`;
     },
