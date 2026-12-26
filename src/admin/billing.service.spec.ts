@@ -283,6 +283,51 @@ describe('BillingService', () => {
     });
   });
 
+  describe('pago que no se puede guardar', () => {
+    it('deja la suscripción como estaba', async () => {
+      const before = {
+        planId: 'prueba',
+        trialEndsAt: inDays(5),
+        nextPayment: inDays(5),
+        months: null,
+        plan: { name: 'Prueba' },
+      };
+      prisma.business.findUnique.mockResolvedValue({
+        id: 'biz-1',
+        name: 'Canchas',
+        salesModuleEnabled: false,
+        subscription: before,
+      });
+      clients.updateSubscription.mockResolvedValue({
+        nextPayment: inDays(30),
+        plan: { name: 'Pro' },
+      });
+      prisma.subscriptionPayment.create.mockRejectedValue(
+        new Error('falta una columna'),
+      );
+      const update = vi.fn();
+      Object.assign(prisma, { subscription: { update } });
+
+      await expect(
+        service.registerPayment(
+          'biz-1',
+          { amount: 1, method: SubscriptionPaymentMethod.EFECTIVO },
+          'admin-1',
+        ),
+      ).rejects.toThrow('falta una columna');
+
+      expect(update).toHaveBeenCalledWith({
+        where: { businessId: 'biz-1' },
+        data: {
+          planId: 'prueba',
+          trialEndsAt: before.trialEndsAt,
+          nextPayment: before.nextPayment,
+          months: null,
+        },
+      });
+    });
+  });
+
   describe('invoice', () => {
     it('genera el PDF del pago con su consecutivo en el nombre', async () => {
       prisma.subscriptionPayment.findFirst.mockResolvedValue({

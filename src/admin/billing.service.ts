@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../generated/prisma/client.js';
+import { Prisma, type Subscription } from '../generated/prisma/client.js';
 import { SubscriptionPaymentMethod } from '../generated/prisma/enums.js';
 import {
   MAX_PRICED_COURTS,
@@ -116,32 +116,56 @@ export class BillingService {
       months,
     });
 
-    const detail = await this.currentBreakdown(businessId, months, oneOff);
+    const save = async () => {
+      const detail = await this.currentBreakdown(businessId, months, oneOff);
 
-    const payment = await this.prisma.subscriptionPayment.create({
-      data: {
-        businessId,
-        amount: dto.amount,
-        method: dto.method,
-        account,
-        reference,
-        paidAt: paidAtOf(dto.paidAt, now),
-        months,
-        periodStart,
-        periodEnd: client.nextPayment ?? periodStart,
-        planName: client.plan?.name ?? before?.plan.name ?? '',
-        courts: detail?.courts ?? null,
-        planMonthly: detail?.planMonthly ?? 0,
-        salesModuleMonthly: detail?.salesModuleMonthly ?? 0,
-        discountMonthly: detail?.discountMonthly ?? 0,
-        discountLabel: detail?.discountLabel ?? null,
-        totalDue: detail?.totalDue ?? 0,
-        note: dto.note?.trim() || null,
-        createdById: actorId,
-      },
-      include: { business: { select: { name: true } } },
+      return this.prisma.subscriptionPayment.create({
+        data: {
+          businessId,
+          amount: dto.amount,
+          method: dto.method,
+          account,
+          reference,
+          paidAt: paidAtOf(dto.paidAt, now),
+          months,
+          periodStart,
+          periodEnd: client.nextPayment ?? periodStart,
+          planName: client.plan?.name ?? before?.plan.name ?? '',
+          courts: detail?.courts ?? null,
+          planMonthly: detail?.planMonthly ?? 0,
+          salesModuleMonthly: detail?.salesModuleMonthly ?? 0,
+          discountMonthly: detail?.discountMonthly ?? 0,
+          discountLabel: detail?.discountLabel ?? null,
+          totalDue: detail?.totalDue ?? 0,
+          note: dto.note?.trim() || null,
+          createdById: actorId,
+        },
+        include: { business: { select: { name: true } } },
+      });
+    };
+    // Sin pago guardado no puede quedar el plan renovado: al reintentar se sumaría dos veces.
+    const payment = await save().catch(async (error: unknown) => {
+      await this.restoreSubscription(businessId, before);
+      throw error;
     });
     return toPaymentDto(payment);
+  }
+
+  /** Deja la suscripción como estaba antes de un pago que no se pudo guardar. */
+  private async restoreSubscription(
+    businessId: string,
+    before: (Subscription & { plan?: unknown }) | null,
+  ): Promise<void> {
+    if (!before) {
+      await this.prisma.subscription.delete({ where: { businessId } });
+      return;
+    }
+    const data = { ...before };
+    delete data.plan;
+    await this.prisma.subscription.update({
+      where: { businessId },
+      data: data as Subscription,
+    });
   }
 
   /**
