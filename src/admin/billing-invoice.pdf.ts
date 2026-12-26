@@ -78,6 +78,12 @@ const COLUMNS: Column<Line>[] = [
   { header: 'Total', weight: 1.5, align: 'right', text: (l) => l.total },
 ];
 
+/** «Descuento fijo · Motivo» o «Descuento 10 % · Motivo», sin repetir la palabra. */
+export function discountTitle(label: string | null): string {
+  if (!label) return 'Descuento';
+  return label.startsWith('Descuento') ? label : `Descuento ${label}`;
+}
+
 const day = (date: Date) => formatRowDate(date).split(',')[0];
 
 /** Comprobante de un pago de suscripción, en una hoja vertical para enviar al cliente. */
@@ -171,21 +177,25 @@ export function renderInvoicePdf({
   y += 10;
   const row = (label: string, value: string, bold = false) => {
     const size = bold ? 12 : 10;
-    text(label, y, { x: MARGIN + width - 320, w: 200, size, bold });
-    y = text(value, y, {
-      x: MARGIN + width - 120,
-      w: 120,
+    // La fila mide lo que mida la parte más alta: la etiqueta puede ocupar varias líneas.
+    const labelEnd = text(label, y, {
+      x: MARGIN + width - 320,
+      w: 230,
+      size,
+      bold,
+    });
+    const valueEnd = text(value, y, {
+      x: MARGIN + width - 80,
+      w: 80,
       size,
       bold,
       align: 'right',
     });
+    y = Math.max(labelEnd, valueEnd);
   };
   if (p.discountTotal > 0) {
     row('Subtotal', formatMoney(p.totalDue + p.discountTotal));
-    row(
-      `Descuento${p.discountLabel ? ` (${p.discountLabel})` : ''}`,
-      `- ${formatMoney(p.discountTotal)}`,
-    );
+    row(discountTitle(p.discountLabel), `- ${formatMoney(p.discountTotal)}`);
   }
   const hasDetail = p.planMonthly + p.salesModuleMonthly > 0;
   if (hasDetail) row('Total', formatMoney(p.totalDue), true);
