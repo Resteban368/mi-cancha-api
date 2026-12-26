@@ -364,7 +364,7 @@ export function PitchHeader({
           ) : (
             <Link
               to={accountPath('ingresar', `${pathname}${search}`)}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-fg shadow-glow-accent transition hover:brightness-105 active:scale-95"
+              className="hidden min-[360px]:inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-fg shadow-glow-accent transition hover:brightness-105 active:scale-95"
             >
               <LoginIcon className="size-3.5" />
               <span>Ingresar</span>

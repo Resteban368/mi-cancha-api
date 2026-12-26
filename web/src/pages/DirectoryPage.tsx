@@ -438,7 +438,7 @@ export function DirectoryPage() {
 
         {/* Lista de Sedes */}
         {loading && businesses.length === 0 ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <SkeletonCard key={i} />
             ))}
@@ -475,9 +475,9 @@ export function DirectoryPage() {
           )
         ) : (
           <>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {displayedBusinesses.map((business) => (
-                <li key={business.slug}>
+                <li key={business.slug} className="min-w-0">
                   <BusinessCard
                     business={business}
                     member={memberSlugs.has(business.slug)}
@@ -540,10 +540,10 @@ function BusinessCard({
   const courtsLabel = `${courtCount} ${courtCount === 1 ? 'cancha disponible' : 'canchas disponibles'}`;
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-3xl border border-hairline bg-surface shadow-md dark:shadow-none transition-all hover:border-accent/50 hover:shadow-lg">
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl sm:rounded-3xl border border-hairline bg-surface shadow-md dark:shadow-none transition-all hover:border-accent/50 hover:shadow-lg">
       <Link to={`/${slug}`} className="block focus-visible:outline-2 focus-visible:outline-accent">
         {/* Encabezado con Imagen */}
-        <div className="relative h-44 w-full overflow-hidden bg-surface-2">
+        <div className="relative h-28 w-full overflow-hidden bg-surface-2 sm:h-44">
           {imageUrl ? (
             <img
               src={imageUrl}
@@ -576,7 +576,7 @@ function BusinessCard({
                   <span>Sede verificada</span>
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-md border border-white/20">
+              <span className="hidden items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-md border border-white/20 sm:inline-flex">
                 ⚡ Reserva rápida
               </span>
             </div>
@@ -620,7 +620,7 @@ function BusinessCard({
       </Link>
 
       {/* Contenido de la Tarjeta */}
-      <div className="flex flex-1 flex-col gap-3 p-4">
+      <div className="flex flex-1 flex-col gap-2 p-3 sm:gap-3 sm:p-4">
         {/* Título y Ubicación */}
         <Link to={`/${slug}`} className="min-w-0">
           <h2 className="font-display text-base font-bold text-fg leading-snug group-hover:text-accent-text transition-colors line-clamp-1">
@@ -639,7 +639,7 @@ function BusinessCard({
         </Link>
 
         {/* Banner de Fidelización / Beneficio */}
-        <div className="flex items-center gap-1.5 rounded-xl border border-accent/25 bg-accent/10 px-2.5 py-1.5 text-[11px] font-bold text-accent-text shadow-sm">
+        <div className="hidden items-center gap-1.5 rounded-xl border border-accent/25 bg-accent/10 px-2.5 py-1.5 text-[11px] font-bold text-accent-text shadow-sm sm:flex">
           <LoyaltyIcon className="size-3.5 shrink-0 text-accent" />
           <span className="truncate">
             {member
@@ -654,17 +654,23 @@ function BusinessCard({
         {/* Amenidades */}
         {shownAmenities.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-fg-2">
-            {shownAmenities.map((a) => (
+            {shownAmenities.map((a, index) => (
               <span
                 key={a.code}
-                className="flex items-center gap-1 rounded-lg border border-hairline bg-surface-2 px-2 py-0.5"
+                className={`items-center gap-1 rounded-lg border border-hairline bg-surface-2 px-2 py-0.5 ${index < 2 ? 'flex' : 'hidden sm:flex'}`}
               >
                 <AmenityIcon code={a.code} className="size-3 text-accent" />
                 <span>{a.name}</span>
               </span>
             ))}
+            {/* En móvil solo se ven 2 servicios, así que el contador incluye el tercero. */}
+            {amenities.length > 2 && (
+              <span className="rounded-lg border border-hairline bg-surface-2 px-1.5 py-0.5 font-bold text-fg-3 sm:hidden">
+                +{amenities.length - 2}
+              </span>
+            )}
             {extraAmenities > 0 && (
-              <span className="rounded-lg border border-hairline bg-surface-2 px-1.5 py-0.5 font-bold text-fg-3">
+              <span className="hidden rounded-lg border border-hairline bg-surface-2 px-1.5 py-0.5 font-bold text-fg-3 sm:inline">
                 +{extraAmenities}
               </span>
             )}
@@ -672,7 +678,7 @@ function BusinessCard({
         )}
 
         {/* Footer con Precio y Botón CTA */}
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-hairline pt-3">
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-hairline pt-2 sm:pt-3">
           <div className="min-w-0">
             <span className="block text-[10px] font-semibold text-fg-3">{courtsLabel}</span>
             {fromPricePerHour !== null ? (
@@ -689,7 +695,7 @@ function BusinessCard({
           </div>
           <Link
             to={`/${slug}`}
-            className="flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-accent-fg shadow-glow-accent transition hover:brightness-110 active:scale-95"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-fg shadow-glow-accent transition hover:brightness-110 active:scale-95 sm:px-4 sm:py-2.5"
           >
             <span>Ver turnos</span>
             <ArrowForwardIcon className="size-3.5 stroke-[2.5]" />
@@ -703,14 +709,14 @@ function BusinessCard({
 /** Skeleton de carga que replica exactamente el diseño de la tarjeta de sede */
 function SkeletonCard() {
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-3xl border border-hairline bg-surface shadow-sm">
-      <Skeleton className="h-44 w-full rounded-none" />
-      <div className="flex flex-1 flex-col gap-3 p-4">
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-sm sm:rounded-3xl">
+      <Skeleton className="h-28 w-full rounded-none sm:h-44" />
+      <div className="flex flex-1 flex-col gap-2 p-3 sm:gap-3 sm:p-4">
         <div className="space-y-1.5">
           <Skeleton className="h-5 w-3/4 rounded-lg" />
           <Skeleton className="h-3.5 w-1/2 rounded-md" />
         </div>
-        <Skeleton className="h-7 w-full rounded-xl" />
+        <Skeleton className="hidden h-7 w-full rounded-xl sm:block" />
         <div className="flex gap-1.5">
           <Skeleton className="h-6 w-20 rounded-lg" />
           <Skeleton className="h-6 w-24 rounded-lg" />
