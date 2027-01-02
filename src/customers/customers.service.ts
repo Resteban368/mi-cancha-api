@@ -44,7 +44,7 @@ import {
 const SEARCH_LIMIT = 20;
 
 /** Cliente de un tx de Prisma o del cliente normal. */
-type Db = Pick<Prisma.TransactionClient, 'customer' | 'user'>;
+type Db = Pick<Prisma.TransactionClient, 'business' | 'customer' | 'user'>;
 
 @Injectable()
 export class CustomersService {

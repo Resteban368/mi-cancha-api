@@ -25,6 +25,8 @@ si se borra el negocio."
     String documentId UK "opcional · Cédula del jugador (sin puntos); con el celular sirve para iniciar sesión."
     DateTime birthDate "opcional"
     Sport favoriteSport "opcional"
+    String cityId FK "opcional · Ciudad del jugador: la usa la restricción por distancia de las reservas web."
+    DateTime cityChangedAt "opcional · Último cambio de ciudad hecho por el jugador (solo puede hacerlo cada 30 días)."
     DateTime dataConsentAt "opcional · Aceptación de la política de tratamiento de datos (Ley 1581) y su versión."
     String dataConsentVersion "opcional"
     DateTime emailVerifiedAt "opcional · Previsto para verificar correo y celular con un código (aún no se usa)."
@@ -53,6 +55,8 @@ hay un secreto pendiente de /auth/mfa/setup sin confirmar."
     String slug UK "opcional · Identificador del link público de reservas: /reservar/<slug>. Lo genera un
 trigger de la base a partir del nombre al crear el negocio (nunca queda nulo)."
     Boolean onlineBookingEnabled "Si el link público acepta reservas de jugadores."
+    Int webBookingRadiusKm "opcional · Distancia máxima (km) entre la ciudad del jugador y la sede para reservar en línea;
+null = sin restricción."
     Boolean salesModuleEnabled "Módulo de Ventas (productos, consumos, ventas sueltas y caja). Lo activa el super admin."
     DateTime salesModuleEnabledAt "opcional"
     CashMode cashMode "Caja compartida (clásica, sin cajeros) o varias cajas con cajero y PIN propio."
@@ -74,6 +78,8 @@ hasta que se haga una recogida (retiro). null = sin tope."
     String code UK "Código DANE de 5 dígitos, p. ej. 05001 (Medellín)."
     String name
     String departmentId FK
+    Float latitude "opcional · Centro del municipio (WGS84, DIVIPOLA)."
+    Float longitude "opcional"
   }
   BusinessProfileImage {
     String id PK
@@ -701,6 +707,7 @@ null = cualquier monto cuenta."
     DateTime playedAt
     DateTime createdAt
   }
+  City |o--o{ User : "players"
   User ||--o| Business : "business"
   City |o--o{ Business : "businesses"
   Department ||--o{ City : "cities"
@@ -801,6 +808,7 @@ null = cualquier monto cuenta."
 Cualquier persona que inicia sesión: super admin, administrador de negocio o jugador (según role).
 Los negocios entran con email y contraseña; los jugadores con Google o Apple.
 
+- **City**: Puede pertenecer a un City mediante cityId; un City puede tener varios User. Si se borra el City, el User se conserva sin City.
 - **Business**: Puede tener un Business (campo business); la llave foránea está en Business.
 - **PushSubscription**: Tiene cero o muchos PushSubscription (campo pushSubscriptions). Cada PushSubscription apunta a este User.
 - **Notification**: Tiene cero o muchos Notification (campo notifications). Cada Notification apunta a este User.
@@ -858,6 +866,7 @@ Municipio de Colombia (DIVIPOLA del DANE). Catálogo fijo cargado por migración
 
 - **Department**: Pertenece siempre a un Department mediante departmentId; un Department puede tener varios City. No se puede borrar un Department mientras tenga City.
 - **Business**: Tiene cero o muchos Business (campo businesses). Cada Business apunta a este City.
+- **User**: Tiene cero o muchos User (campo players). Cada User apunta a este City.
 
 ### BusinessProfileImage
 

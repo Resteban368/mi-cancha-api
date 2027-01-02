@@ -46,7 +46,7 @@ export const WEB_MAX_SLOTS = 3;
 export const WEB_HOLD_MINUTES = 3;
 
 /** Versión vigente de la política de tratamiento de datos que acepta el jugador. */
-export const DATA_POLICY_VERSION = '2026-10-15';
+export const DATA_POLICY_VERSION = '2027-01-02';
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -66,6 +66,10 @@ class PhoneProofDto {
 
 /** Registro: nombre, celular y contraseña. Lo demás se completa en "Mi perfil". */
 export class StartRegistrationDto {
+  /** Ciudad donde vive (id del catálogo de municipios). */
+  @IsUUID('all', { message: 'Elige tu departamento y ciudad' })
+  cityId: string;
+
   /** @example Laura Gómez */
   @IsString()
   @MinLength(2)
@@ -125,6 +129,11 @@ export class ResetPasswordDto extends PhoneProofDto {
 
 /** "Mi perfil": datos que el jugador completa después de registrarse. */
 export class UpdatePlayerProfileDto {
+  /** Ciudad donde vive; solo se puede cambiar cada 30 días. */
+  @IsOptional()
+  @IsUUID('all', { message: 'Elige tu departamento y ciudad' })
+  cityId?: string;
+
   /** @example Laura Gómez */
   @IsOptional()
   @IsString()
@@ -184,6 +193,9 @@ export class PlayerDto {
   birthDate: string | null;
   @ApiProperty({ enum: Sport, nullable: true })
   favoriteSport: Sport | null;
+  /** Ciudad donde vive; null si aún no la ha elegido. */
+  @ApiProperty({ type: CityRefDto, nullable: true })
+  city: CityRefDto | null;
   /** La cuenta la creó un negocio con la cédula como clave: debe cambiarla al ingresar. */
   mustChangePassword: boolean;
   /** Aún no aceptó la política de tratamiento de datos. */
@@ -345,6 +357,9 @@ export class PublicBusinessDto {
 
 export class OnlineBookingSettingsDto {
   enabled: boolean;
+  /** Distancia máxima (km) para reservar en línea; null = sin restricción. */
+  @ApiProperty({ type: Number, nullable: true })
+  radiusKm: number | null;
   slug: string;
   /** Link para compartir. */
   url: string;
@@ -356,6 +371,14 @@ export class UpdateOnlineBookingDto {
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+
+  /** Km a la redonda desde los que se puede reservar; null quita la restricción. */
+  @ApiProperty({ type: Number, nullable: true, required: false })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  radiusKm?: number | null;
 
   /** Minúsculas, números y guiones (3 a 60). @example complejo-el-golazo */
   @IsOptional()

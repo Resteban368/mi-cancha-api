@@ -52,6 +52,7 @@ import {
   WebHoldDto,
   WebReservationDto,
 } from './dto/online-booking.dto.js';
+import { assertWithinRadius } from './booking-radius.js';
 import { PlayerAuthService } from './player-auth.service.js';
 
 /** Reglas de las reservas web (iguales para todos los negocios por ahora). */
@@ -338,6 +339,7 @@ export class OnlineBookingService {
   ): Promise<ReservationDto> {
     const business = await this.requireBookable(slug);
     const player = await this.players.requirePlayer(playerId);
+    await this.assertNearby(business.id, player);
     return this.reservations.createWebReservation(
       business.id,
       player,
@@ -353,7 +355,8 @@ export class OnlineBookingService {
     dto: WebHoldDto,
   ): Promise<SlotHoldDto> {
     const business = await this.requireBookable(slug);
-    await this.players.requirePlayer(playerId);
+    const player = await this.players.requirePlayer(playerId);
+    await this.assertNearby(business.id, player);
     const rows = await this.reservations.holdWebSlots(
       business.id,
       playerId,
@@ -361,6 +364,30 @@ export class OnlineBookingService {
       WEB_RULES,
     );
     return toHoldDto(rows);
+  }
+
+  /** Solo reservan en línea quienes viven dentro del radio que fijó el negocio. */
+  private async assertNearby(
+    businessId: string,
+    player: { cityId: string | null },
+  ): Promise<void> {
+    const business = await this.prisma.business.findUniqueOrThrow({
+      where: { id: businessId },
+      select: {
+        cityId: true,
+        latitude: true,
+        longitude: true,
+        webBookingRadiusKm: true,
+        city: { select: { latitude: true, longitude: true } },
+      },
+    });
+    const city = player.cityId
+      ? await this.prisma.city.findUnique({
+          where: { id: player.cityId },
+          select: { latitude: true, longitude: true },
+        })
+      : null;
+    assertWithinRadius(business, { cityId: player.cityId, city });
   }
 
   async currentHold(slug: string, playerId: string): Promise<CurrentHoldDto> {
@@ -427,7 +454,11 @@ export class OnlineBookingService {
     }
     const business = await this.prisma.business.update({
       where: { id: businessId },
-      data: { onlineBookingEnabled: dto.enabled, slug: dto.slug },
+      data: {
+        onlineBookingEnabled: dto.enabled,
+        slug: dto.slug,
+        webBookingRadiusKm: dto.radiusKm,
+      },
       include: businessInclude,
     });
     return this.toSettings(business);
@@ -437,6 +468,7 @@ export class OnlineBookingService {
     const { available, reason } = bookingState(business);
     return {
       enabled: business.onlineBookingEnabled,
+      radiusKm: business.webBookingRadiusKm,
       slug: business.slug!,
       url: `${this.publicApiUrl}/reservar/${business.slug}`,
       bookingAvailable: available,

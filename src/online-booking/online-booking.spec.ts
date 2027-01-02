@@ -41,6 +41,7 @@ describe('PlayerAuthService', () => {
     phone: '312 000 1111',
     password: 'clave1234',
     acceptDataPolicy: true as const,
+    cityId: 'city-1',
     code: '123456',
   };
 
@@ -54,6 +55,7 @@ describe('PlayerAuthService', () => {
       otp as unknown as OtpService,
       refreshTokens as never,
     );
+    prisma.city.count.mockResolvedValue(1);
     prisma.user.findUnique.mockResolvedValue(null);
     prisma.user.create.mockImplementation(({ data }) => ({
       id: 'u-1',

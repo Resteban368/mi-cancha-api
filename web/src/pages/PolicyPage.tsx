@@ -13,7 +13,7 @@ export function PolicyPage() {
       <main className="mx-auto max-w-3xl px-4 py-6">
         <Card className="prose-sm flex flex-col gap-3 text-sm leading-relaxed text-fg-2">
           <h1 className="text-xl font-bold text-fg">Política de tratamiento de datos personales</h1>
-          <p className="text-xs text-fg-3">Versión 2026-10-15 · Borrador</p>
+          <p className="text-xs text-fg-3">Versión 2027-01-02 · Borrador</p>
           <p>
             En cumplimiento de la Ley 1581 de 2012 y el Decreto 1377 de 2013, Mi Cancha informa cómo trata los datos
             personales de quienes se registran para reservar canchas deportivas.
@@ -22,7 +22,7 @@ export function PolicyPage() {
           <p>[Mi Cancha, Florencia, Caquetá, Colombia].</p>
           <h2 className="font-semibold text-fg">Datos que recolectamos</h2>
           <p>
-            Nombre, correo electrónico, celular, número de cédula y, si los entregas, fecha de nacimiento y deporte
+            Nombre, correo electrónico, celular, número de cédula, la ciudad donde vives (para saber qué sedes puedes reservar en línea) y, si los entregas, fecha de nacimiento y deporte
             favorito. También el historial de tus reservas y pagos en cada sede.
           </p>
           <h2 className="font-semibold text-fg">Finalidades</h2>

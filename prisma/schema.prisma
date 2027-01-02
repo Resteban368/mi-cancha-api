@@ -132,6 +132,11 @@ model User {
   documentId          String?     @unique
   birthDate           DateTime?   @db.Date
   favoriteSport       Sport?
+  /// Ciudad del jugador: la usa la restricción por distancia de las reservas web.
+  cityId              String?
+  city                City?       @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  /// Último cambio de ciudad hecho por el jugador (solo puede hacerlo cada 30 días).
+  cityChangedAt       DateTime?
   /// Aceptación de la política de tratamiento de datos (Ley 1581) y su versión.
   dataConsentAt       DateTime?
   dataConsentVersion  String?
@@ -189,6 +194,9 @@ model Business {
   slug                 String?   @unique
   /// Si el link público acepta reservas de jugadores.
   onlineBookingEnabled Boolean   @default(true)
+  /// Distancia máxima (km) entre la ciudad del jugador y la sede para reservar en línea;
+  /// null = sin restricción.
+  webBookingRadiusKm   Int?      @default(30)
   /// Módulo de Ventas (productos, consumos, ventas sueltas y caja). Lo activa el super admin.
   salesModuleEnabled   Boolean   @default(false)
   salesModuleEnabledAt DateTime?
@@ -262,7 +270,11 @@ model City {
   name         String
   departmentId String
   department   Department @relation(fields: [departmentId], references: [id])
+  /// Centro del municipio (WGS84, DIVIPOLA).
+  latitude     Float?
+  longitude    Float?
   businesses   Business[]
+  players      User[]
 
   @@index([departmentId, name])
 }

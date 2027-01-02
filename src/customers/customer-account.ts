@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import type { Customer, Prisma } from '../generated/prisma/client.js';
 import { UserOrigin, UserRole } from '../generated/prisma/enums.js';
 
-type Db = Pick<Prisma.TransactionClient, 'customer' | 'user'>;
+type Db = Pick<Prisma.TransactionClient, 'business' | 'customer' | 'user'>;
 
 const BCRYPT_ROUNDS = 12;
 
@@ -52,8 +52,14 @@ export async function ensurePlayerAccount(
     });
   }
 
+  // Queda en la ciudad de la sede que lo registró; puede cambiarla en su perfil.
+  const business = await db.business.findUnique({
+    where: { id: customer.businessId },
+    select: { cityId: true },
+  });
   const user = await db.user.create({
     data: {
+      cityId: business?.cityId ?? null,
       role: UserRole.JUGADOR,
       displayName: customer.name,
       phone: customer.phone,

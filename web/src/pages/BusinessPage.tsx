@@ -747,7 +747,17 @@ function Booking({ business }: { business: PublicBusiness }) {
 
       {notice && (
         <div role="status">
-          <Alert tone="warn">{notice}</Alert>
+          <Alert tone="warn">
+            {notice}
+            {notice.includes('Mi perfil') && (
+              <>
+                {' '}
+                <Link to="/perfil" className="font-semibold underline">
+                  Ir a Mi perfil
+                </Link>
+              </>
+            )}
+          </Alert>
         </div>
       )}
       {availability.error && <Alert>{availability.error}</Alert>}

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { CityFields } from '../components/CityFields';
 import { Header } from '../components/Header';
 import { Alert, Button, Field, PasswordField } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
@@ -314,7 +315,7 @@ export function WelcomePage() {
   );
 }
 
-const EMPTY = { fullName: '', phone: '', password: '' };
+const EMPTY = { fullName: '', phone: '', password: '', cityId: '' };
 
 export function RegisterPage() {
   const [params] = useSearchParams();
@@ -378,7 +379,11 @@ export function RegisterPage() {
           submitLabel="Crear cuenta"
           onSubmit={confirm}
           onResend={sendCode}
-          onChangePhone={() => setCodeSent(false)}
+          onChangePhone={() => {
+            // El selector vuelve vacío: hay que elegir la ciudad otra vez.
+            setForm((f) => ({ ...f, cityId: '' }));
+            setCodeSent(false);
+          }}
         />
       </AuthLayout>
     );
@@ -387,7 +392,7 @@ export function RegisterPage() {
   return (
     <AuthLayout
       title="Crea tu cuenta"
-      subtitle="Solo tu nombre, tu celular y una contraseña. El resto lo completas después en Mi perfil."
+      subtitle="Tu nombre, tu celular, tu ciudad y una contraseña. El resto lo completas después en Mi perfil."
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
@@ -408,6 +413,10 @@ export function RegisterPage() {
           value={form.phone}
           onChange={set('phone')}
           hint="Te enviaremos un código por SMS. Lo usarás para ingresar."
+        />
+        <CityFields
+          onChange={(cityId) => setForm((f) => ({ ...f, cityId }))}
+          hint="Solo podrás reservar en línea en sedes cercanas a tu ciudad."
         />
         <PasswordField
           label="Contraseña"

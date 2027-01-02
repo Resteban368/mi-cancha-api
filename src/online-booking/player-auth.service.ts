@@ -16,6 +16,11 @@ import {
 } from '../customers/customers.service.js';
 import type { User } from '../generated/prisma/client.js';
 import { UserOrigin, UserRole } from '../generated/prisma/enums.js';
+import {
+  citySelect,
+  requireCity,
+  toCityRef,
+} from '../catalogs/dto/location.dto.js';
 import { WRONG_CODE } from '../otp/otp.controller.js';
 import { OTP_SENT_MESSAGE, OtpService, otpPhone } from '../otp/otp.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -33,6 +38,10 @@ import {
 } from './dto/online-booking.dto.js';
 
 const BCRYPT_ROUNDS = 12;
+/** Días que deben pasar para que el jugador vuelva a cambiar su ciudad. */
+export const CITY_CHANGE_DAYS = 30;
+const withCity = { city: citySelect } as const;
+type PlayerWithCity = User & { city?: Parameters<typeof toCityRef>[0] };
 
 /**
  * Cuentas de jugador (globales, no por negocio): se registran con nombre,
@@ -62,8 +71,11 @@ export class PlayerAuthService {
     if (!(await this.otp.confirm(phone, dto))) {
       throw new BadRequestException(WRONG_CODE);
     }
+    await requireCity(this.prisma, dto.cityId);
     const user = await this.prisma.user.create({
+      include: withCity,
       data: {
+        cityId: dto.cityId,
         role: UserRole.JUGADOR,
         displayName: dto.fullName.trim(),
         phone,
@@ -101,6 +113,7 @@ export class PlayerAuthService {
     assertNotBanned(user);
     const updated = await this.prisma.user.update({
       where: { id: user.id },
+      include: withCity,
       data: {
         passwordHash: await bcrypt.hash(dto.password, BCRYPT_ROUNDS),
         mustChangePassword: false,
@@ -116,6 +129,7 @@ export class PlayerAuthService {
   async login(dto: LoginPlayerDto): Promise<PlayerSessionDto> {
     const identifier = dto.identifier.trim();
     const user = await this.prisma.user.findFirst({
+      include: withCity,
       where: {
         role: UserRole.JUGADOR,
         OR: [
@@ -163,6 +177,7 @@ export class PlayerAuthService {
     }
     const updated = await this.prisma.user.update({
       where: { id: player.id },
+      include: withCity,
       data: {
         passwordHash: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS),
         mustChangePassword: false,
@@ -178,6 +193,7 @@ export class PlayerAuthService {
     const player = await this.requirePlayer(userId);
     const updated = await this.prisma.user.update({
       where: { id: player.id },
+      include: withCity,
       data: {
         dataConsentAt: player.dataConsentAt ?? new Date(),
         dataConsentVersion: DATA_POLICY_VERSION,
@@ -218,9 +234,17 @@ export class PlayerAuthService {
       throw new ConflictException('Esa cédula ya está registrada');
     }
 
+    const cityChange =
+      dto.cityId && dto.cityId !== player.cityId ? dto.cityId : undefined;
+    if (cityChange) {
+      await requireCity(this.prisma, cityChange);
+      assertCanChangeCity(player);
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.update({
         where: { id: player.id },
+        include: withCity,
         data: {
           ...(dto.fullName !== undefined && {
             displayName: dto.fullName.trim(),
@@ -235,6 +259,11 @@ export class PlayerAuthService {
           ...(dto.favoriteSport !== undefined && {
             favoriteSport: dto.favoriteSport,
           }),
+          ...(cityChange && {
+            cityId: cityChange,
+            // Elegirla por primera vez no cuenta como cambio.
+            ...(player.cityId && { cityChangedAt: new Date() }),
+          }),
         },
       });
       if (documentId) {
@@ -245,8 +274,11 @@ export class PlayerAuthService {
     return toPlayerDto(updated);
   }
 
-  async requirePlayer(userId: string): Promise<User> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+  async requirePlayer(userId: string): Promise<PlayerWithCity> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: withCity,
+    });
     if (!user || user.role !== UserRole.JUGADOR) {
       throw new NotFoundException('La cuenta no existe');
     }
@@ -285,8 +317,9 @@ export class PlayerAuthService {
     }
   }
 
-  private findByPhone(phone: string): Promise<User | null> {
+  private findByPhone(phone: string): Promise<PlayerWithCity | null> {
     return this.prisma.user.findUnique({
+      include: withCity,
       where: { role_phone: { role: UserRole.JUGADOR, phone } },
     });
   }
@@ -302,7 +335,7 @@ export class PlayerAuthService {
     return phone;
   }
 
-  private async session(user: User): Promise<PlayerSessionDto> {
+  private async session(user: PlayerWithCity): Promise<PlayerSessionDto> {
     assertNotBanned(user);
     const payload: AuthPayload = { sub: user.id, role: user.role };
     const [accessToken, refreshToken] = await Promise.all([
@@ -313,7 +346,24 @@ export class PlayerAuthService {
   }
 }
 
-export function toPlayerDto(user: User): PlayerDto {
+function assertCanChangeCity(player: User): void {
+  if (!player.cityChangedAt) return;
+  const next = new Date(
+    player.cityChangedAt.getTime() + CITY_CHANGE_DAYS * 86_400_000,
+  );
+  if (next > new Date()) {
+    const date = next.toLocaleDateString('es-CO', {
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'America/Bogota',
+    });
+    throw new BadRequestException(
+      `Ya cambiaste tu ciudad hace poco. Podrás cambiarla de nuevo el ${date}.`,
+    );
+  }
+}
+
+export function toPlayerDto(user: PlayerWithCity): PlayerDto {
   return {
     id: user.id,
     fullName: user.displayName,
@@ -322,6 +372,7 @@ export function toPlayerDto(user: User): PlayerDto {
     documentId: user.documentId,
     birthDate: user.birthDate?.toISOString().slice(0, 10) ?? null,
     favoriteSport: user.favoriteSport,
+    city: toCityRef(user.city ?? null),
     mustChangePassword: user.mustChangePassword,
     needsDataConsent: user.dataConsentAt === null,
   };

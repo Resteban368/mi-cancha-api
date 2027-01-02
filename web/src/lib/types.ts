@@ -180,6 +180,8 @@ export interface Player {
   documentId: string | null;
   birthDate: string | null;
   favoriteSport: Sport | null;
+  /** Ciudad donde vive; null si aún no la ha elegido. */
+  city?: { id: string; name: string; department: { id: string; name: string } } | null;
   /** La cuenta la creó una sede con la cédula como clave: debe cambiarla al ingresar. */
   mustChangePassword?: boolean;
   /** Aún no aceptó la política de tratamiento de datos. */

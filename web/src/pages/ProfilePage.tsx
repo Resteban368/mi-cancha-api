@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
+import { CityFields } from '../components/CityFields';
 import { Header } from '../components/Header';
 import { PitchBottomNav } from '../components/PitchChrome';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -96,6 +97,7 @@ function ProfileForm({
     documentId: player.documentId ?? '',
     birthDate: player.birthDate ?? '',
     favoriteSport: player.favoriteSport ?? '',
+    cityId: player.city?.id ?? '',
   });
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
@@ -126,6 +128,7 @@ function ProfileForm({
           documentId: form.documentId.trim() || undefined,
           birthDate: form.birthDate || null,
           favoriteSport: form.favoriteSport || null,
+          cityId: form.cityId || undefined,
         },
       });
       onSaved(updated);
@@ -146,6 +149,9 @@ function ProfileForm({
             identificarte al llegar.
           </Alert>
         )}
+        {!player.city && (
+          <Alert tone="warn">Elige tu ciudad para poder reservar en línea.</Alert>
+        )}
         {error && <Alert>{error}</Alert>}
         {saved && <Alert tone="success">Guardamos tus datos.</Alert>}
         <Field
@@ -165,6 +171,14 @@ function ProfileForm({
             </span>
           </p>
         </div>
+        <CityFields
+          city={player.city}
+          onChange={(cityId) => {
+            setSaved(false);
+            setForm((f) => ({ ...f, cityId }));
+          }}
+          hint="Define en qué sedes puedes reservar en línea. Puedes cambiarla una vez cada 30 días."
+        />
         <Field
           label="Correo electrónico"
           type="email"
