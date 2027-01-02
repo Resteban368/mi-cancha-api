@@ -20,7 +20,7 @@ export const whatsapp = (mensaje: string) =>
 export const WHATSAPP_URL = whatsapp('Hola, quiero información sobre Mi Cancha.');
 
 /** Página de reservas de ejemplo que los jugadores ven (la web pública del negocio). */
-export const EXAMPLE_BOOKING_URL = 'https://app.micanchaapp.com/reservar';
+export const EXAMPLE_BOOKING_URL = 'https://www.micanchaapp.com/reservar/';
 
 /**
  * Base de la API (registro de negocios y catálogos de departamentos y ciudades). En
