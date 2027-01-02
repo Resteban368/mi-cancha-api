@@ -45,6 +45,7 @@ export function Footer() {
               ['/#como', 'Cómo funciona'],
               ['/#planes', 'Precios'],
               ['/#preguntas', 'Preguntas'],
+              ['/software-para-canchas-sinteticas/', 'Software para canchas'],
               ['/terminos/', 'Términos y condiciones'],
               [POLICY_URL, 'Política de privacidad'],
             ].map(([href, label]) => (

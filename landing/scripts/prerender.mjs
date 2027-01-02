@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const publicDir = `${root}../public`;
 const ssrDir = `${root}dist-ssr`;
 
-const { render, renderTerminos, renderPrivacidad, preguntas, preciosIniciales, fetchPrecios, fetchPrecioVentas } = await import(
+const { render, renderTerminos, renderPrivacidad, renderSoftware, preguntas, preciosIniciales, fetchPrecios, fetchPrecioVentas } = await import(
   `${ssrDir}/entry-server.js`
 );
 
@@ -61,5 +61,11 @@ await prerender('index.html', [
 ]);
 await prerender('terminos/index.html', [['<div id="root"></div>', `<div id="root">${renderTerminos()}</div>`]]);
 await prerender('privacidad/index.html', [['<div id="root"></div>', `<div id="root">${renderPrivacidad()}</div>`]]);
+
+await prerender('software-para-canchas-sinteticas/index.html', [
+  ['<div id="root"></div>', `<div id="root">${renderSoftware()}</div>`],
+  // Mismos precios en el navegador que en el HTML, para que React no vea diferencias.
+  ['</head>', `<script>window.__PRECIOS__=${JSON.stringify(precios)};window.__PRECIO_VENTAS__=${JSON.stringify(globalThis.__PRECIO_VENTAS__ ?? 0)}</script></head>`],
+]);
 
 await rm(ssrDir, { recursive: true, force: true });
