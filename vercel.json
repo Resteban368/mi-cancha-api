@@ -4,6 +4,13 @@
   "regions": [
     "iad1"
   ],
+  "redirects": [
+    {
+      "source": "/politica-de-datos",
+      "destination": "/privacidad/",
+      "statusCode": 301
+    }
+  ],
   "rewrites": [
     {
       "source": "/admin",

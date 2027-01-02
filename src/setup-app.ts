@@ -16,5 +16,11 @@ export function setupApp(app: INestApplication): void {
   );
   const { httpAdapter } = app.get(HttpAdapterHost);
   app.useGlobalFilters(new PrismaExceptionFilter(httpAdapter));
+  // Dirección antigua que Google todavía tiene indexada (en Vercel la redirige vercel.json).
+  httpAdapter.get(
+    '/politica-de-datos',
+    (_req: unknown, res: { redirect(status: number, url: string): void }) =>
+      res.redirect(301, '/privacidad/'),
+  );
   app.enableShutdownHooks();
 }

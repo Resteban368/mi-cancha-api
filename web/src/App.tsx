@@ -9,9 +9,11 @@ import { MyReservationsPage } from './pages/MyReservationsPage';
 import { MySitesPage } from './pages/MySitesPage';
 import { PolicyPage } from './pages/PolicyPage';
 import { accountPath, afterLoginPath } from './lib/next';
+import { useSeo } from './lib/seo';
 import { useSession } from './lib/session';
 
 export function App() {
+  useSeo();
   return (
     <OnboardingGate>
       <AppRoutes />
