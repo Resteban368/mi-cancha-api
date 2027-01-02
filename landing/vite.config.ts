@@ -18,6 +18,7 @@ export default defineConfig({
         terminos: 'terminos/index.html',
         privacidad: 'privacidad/index.html',
         software: 'software-para-canchas-sinteticas/index.html',
+        guia: 'como-administrar-una-cancha-sintetica/index.html',
       },
     },
   },

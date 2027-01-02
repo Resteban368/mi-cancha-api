@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const publicDir = `${root}../public`;
 const ssrDir = `${root}dist-ssr`;
 
-const { render, renderTerminos, renderPrivacidad, renderSoftware, preguntas, preciosIniciales, fetchPrecios, fetchPrecioVentas } = await import(
+const { render, renderTerminos, renderPrivacidad, renderSoftware, renderGuia, preguntas, preciosIniciales, fetchPrecios, fetchPrecioVentas } = await import(
   `${ssrDir}/entry-server.js`
 );
 
@@ -67,5 +67,7 @@ await prerender('software-para-canchas-sinteticas/index.html', [
   // Mismos precios en el navegador que en el HTML, para que React no vea diferencias.
   ['</head>', `<script>window.__PRECIOS__=${JSON.stringify(precios)};window.__PRECIO_VENTAS__=${JSON.stringify(globalThis.__PRECIO_VENTAS__ ?? 0)}</script></head>`],
 ]);
+
+await prerender('como-administrar-una-cancha-sintetica/index.html', [['<div id="root"></div>', `<div id="root">${renderGuia()}</div>`]]);
 
 await rm(ssrDir, { recursive: true, force: true });

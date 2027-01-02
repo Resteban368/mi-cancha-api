@@ -1,6 +1,7 @@
 import { StrictMode, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { App } from './App';
+import { GuiaPage } from './pages/GuiaPage';
 import { PrivacidadPage } from './pages/PrivacidadPage';
 import { SoftwarePage } from './pages/SoftwarePage';
 import { TerminosPage } from './pages/TerminosPage';
@@ -26,4 +27,8 @@ export function renderPrivacidad(): string {
 
 export function renderSoftware(): string {
   return html(<SoftwarePage />);
+}
+
+export function renderGuia(): string {
+  return html(<GuiaPage />);
 }
