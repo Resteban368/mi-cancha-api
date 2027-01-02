@@ -47,6 +47,11 @@ async function prerender(file, replacements) {
 }
 
 await prerender('index.html', [
+  // Precios de la descripción y de los datos estructurados: los mismos que ve el visitante.
+  ['__PRECIO_DESDE__', precios[0].toLocaleString('es-CO')],
+  ['__PRECIO_MIN__', String(precios[0])],
+  ['__PRECIO_MAX__', String(precios.at(-1))],
+  ['__PRECIO_TRAMOS__', String(precios.length)],
   ['<div id="root"></div>', `<div id="root">${render()}</div>`],
   [
     '<!--faq-ld-->',

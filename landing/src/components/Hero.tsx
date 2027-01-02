@@ -34,7 +34,8 @@ export function Hero() {
           </ul>
 
           <h1 className="mt-7 text-5xl leading-[0.95] font-extrabold tracking-tight uppercase sm:text-6xl xl:text-[4.1rem]">
-            <span className="block sm:whitespace-nowrap">Tus reservas,</span>
+            <span className="block sm:whitespace-nowrap">Tus reservas </span>
+            <span className="block sm:whitespace-nowrap">de canchas, </span>
             <span className="block text-accent sm:whitespace-nowrap">al instante.</span>
           </h1>
 

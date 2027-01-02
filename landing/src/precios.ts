@@ -1,8 +1,7 @@
 // Los precios vigentes se editan en el admin y salen de la API (ver usePrecios). Esta tabla es solo
 // el respaldo por si la API no responde durante el build.
 const PRECIOS_RESPALDO = [
-  79_000, 98_000, 117_000, 136_000, 155_000, 171_000, 187_000, 203_000, 219_000, 235_000, 248_000, 261_000, 274_000,
-  287_000, 300_000, 309_000, 318_000, 327_000, 336_000, 345_000,
+  89_000, 108_000, 127_000, 146_000, 165_000, 181_000, 197_000, 213_000, 229_000, 245_000, 258_000, 271_000, 284_000, 297_000, 310_000, 320_000, 330_000, 340_000, 350_000, 360_000,
 ];
 
 declare global {
